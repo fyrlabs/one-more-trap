@@ -188,10 +188,13 @@
   }
   colorPage();
 
-  // Counts the visit: the page before this one, the screen's width and nothing else. The kitchen in the link stays out.
+  // Counts the visit: the page before this one, the screen's width, and the tag of a link that ends in ?ref=x. Nothing
+  // else: the kitchen in the link stays out, and so does whatever other sites add to it.
   const { site, address: counter } = Trap.config.COUNTER;
   if (location.hostname === site) {
-    const visit = new URLSearchParams({ p: '/', t: document.title, r: document.referrer, s: screen.width });
+    const visit = new URLSearchParams({ p: '/', t: document.title, r: document.referrer, s: screen.width }),
+      [ref] = /^[\w-]{1,20}$/.exec(new URLSearchParams(location.search).get('ref') || '') || [];
+    if (ref) visit.set('q', '?ref=' + ref);
     navigator.sendBeacon?.(`${counter}?${visit}`);
   }
 

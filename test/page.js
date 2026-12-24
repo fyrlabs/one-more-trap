@@ -13,7 +13,9 @@ const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 // phone: a touch screen. share: what the device's own share sheet answers, if it has one. siteAddress: og:url.
 // host: the site it is played on.
-function openPage({ phone = false, share, canCopy = true, siteAddress = '', host = 'example.com', hash = '' }) {
+function openPage(options) {
+  const { phone = false, share, canCopy = true, siteAddress = '' } = options,
+    { host = 'example.com', hash = '', search = '' } = options;
   const canvas = createCanvas(390, 760),
     canvasEvents = {},
     windowEvents = {},
@@ -57,7 +59,13 @@ function openPage({ phone = false, share, canCopy = true, siteAddress = '', host
       querySelector: () => ({ content: siteAddress }),
       fonts: { load: () => Promise.resolve() }
     },
-    location: { hash, href: SITE + hash, hostname: host, reload: () => (sent.reloads = (sent.reloads || 0) + 1) },
+    location: {
+      hash,
+      search,
+      href: SITE + search + hash,
+      hostname: host,
+      reload: () => (sent.reloads = (sent.reloads || 0) + 1)
+    },
     screen: { width: 390 },
     URLSearchParams,
     localStorage: {
@@ -170,6 +178,12 @@ test('a visit is counted once, without the kitchen, and only on the site itself'
     s: '390'
   });
   assert.strictEqual(openPage({}).sent.visits.length, 0);
+
+  const tagSent = search => new URL(openPage({ host: 'onemoretrap.com', search }).sent.visits[0]).searchParams.get('q');
+  assert.strictEqual(tagSent('?ref=x'), '?ref=x');
+  assert.strictEqual(tagSent('?fbclid=who-this-is&ref=facebook'), '?ref=facebook');
+  assert.strictEqual(tagSent('?fbclid=who-this-is'), null);
+  assert.strictEqual(tagSent('?ref=not%20a%20tag'), null);
 });
 
 test('every file the page asks for is there', () => {
