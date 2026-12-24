@@ -11,7 +11,7 @@
   // Keep these words true to what the code does.
   const ABOUT = [
     ['The game', ({ goal, place }) => `${goal}, then add a trap and do it again. A whole ${place} fits in a link.`],
-    ['Privacy', 'No account, no ads and no tracking. Your scores and settings stay on this device.'],
+    ['Privacy', 'No account, ads or cookies. We count visits, not who you are. Your scores stay on this device.'],
     ['Sharing', ({ place }) => `A link you send holds the ${place} and whether you beat it. Nothing about you.`],
     ['Join in', 'Check the code, or suggest a design, an idea or a new trap.']
   ];

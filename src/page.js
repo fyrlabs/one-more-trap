@@ -156,6 +156,13 @@
   }
   colorPage();
 
+  // Counts the visit: the page before this one, the screen's width and nothing else. The kitchen in the link stays out.
+  const { site, address: counter } = Trap.config.COUNTER;
+  if (location.hostname === site) {
+    const visit = new URLSearchParams({ p: '/', t: document.title, r: document.referrer, s: screen.width });
+    navigator.sendBeacon?.(`${counter}?${visit}`);
+  }
+
   // The game moves in steps of a sixtieth of a second, whatever the screen's own speed.
   let before = 0,
     due = 0;

@@ -17,7 +17,7 @@ The twelve traps, in both:
   <img src="docs/traps-christmas.png" width="48%" alt="Candy canes, fireplace, icicles, pop-up toy, snowball, ice, sticky candy, snow globe, little tree, toy train, seesaw and fairy lights, each beside a gift">
 </p>
 
-A one-thumb browser game. Plain JavaScript on a canvas, with no build step, no server and no tracking.
+A one-thumb browser game. Plain JavaScript on a canvas, with no build step and no server. Visits to onemoretrap.com are counted with [GoatCounter](https://www.goatcounter.com), without cookies. Other copies of the game send nothing.
 
 ## Run it
 

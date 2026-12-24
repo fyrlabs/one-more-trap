@@ -12,13 +12,14 @@ const FRAME = 1000 / 120; // a fast screen
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 // phone: a touch screen. share: what the device's own share sheet answers, if it has one. siteAddress: og:url.
-function openPage({ phone = false, share, canCopy = true, siteAddress = '' }) {
+// host: the site it is played on.
+function openPage({ phone = false, share, canCopy = true, siteAddress = '', host = 'example.com', hash = '' }) {
   const canvas = createCanvas(390, 760),
     canvasEvents = {},
     windowEvents = {},
     elements = {},
     saved = {},
-    sent = {};
+    sent = { visits: [] };
   let nextFrame,
     now = 0;
 
@@ -42,11 +43,14 @@ function openPage({ phone = false, share, canCopy = true, siteAddress = '' }) {
       documentElement: { style: {} },
       body: { style: {} },
       title: 'One More Trap',
+      referrer: 'https://friend.test/',
       getElementById: byId,
       querySelector: () => ({ content: siteAddress }),
       fonts: { load: () => Promise.resolve() }
     },
-    location: { hash: '', href: SITE },
+    location: { hash, href: SITE + hash, hostname: host },
+    screen: { width: 390 },
+    URLSearchParams,
     localStorage: {
       getItem: key => saved[key] ?? null,
       setItem: (key, value) => {
@@ -54,6 +58,7 @@ function openPage({ phone = false, share, canCopy = true, siteAddress = '' }) {
       }
     },
     navigator: {
+      sendBeacon: address => sent.visits.push(address),
       share:
         share &&
         (message => {
@@ -122,7 +127,25 @@ test('nothing loads from another site, as About promises', () => {
   assert.doesNotMatch(page, /(src|href)="?(https?:)?\/\//);
   assert.doesNotMatch(page + style, /url\((https?:)?\/\/|@import/);
   for (const file of files)
-    assert.doesNotMatch(read(file), /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|new Image|document\.cookie/, file);
+    assert.doesNotMatch(read(file), /fetch\(|XMLHttpRequest|WebSocket|new Image|document\.cookie/, file);
+  assert.deepStrictEqual(
+    files.filter(file => read(file).includes('sendBeacon')),
+    ['src/page.js']
+  );
+});
+
+test('a visit is counted once, without the kitchen, and only on the site itself', () => {
+  const { visits } = openPage({ host: 'onemoretrap.com', hash: '#h-caiambra-x1' }).sent;
+  assert.strictEqual(visits.length, 1);
+  const { origin, pathname, searchParams } = new URL(visits[0]);
+  assert.strictEqual(origin + pathname, 'https://onemoretrap.goatcounter.com/count');
+  assert.deepStrictEqual(Object.fromEntries(searchParams), {
+    p: '/',
+    t: 'One More Trap',
+    r: 'https://friend.test/',
+    s: '390'
+  });
+  assert.strictEqual(openPage({}).sent.visits.length, 0);
 });
 
 test('every file the page asks for is there', () => {
