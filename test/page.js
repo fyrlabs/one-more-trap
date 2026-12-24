@@ -1,0 +1,185 @@
+// Runs the page's own wiring (pointer, click, keys, frames, sharing) against a stand-in for the browser.
+const assert = require('assert'),
+  fs = require('fs'),
+  path = require('path'),
+  test = require('node:test'),
+  vm = require('vm');
+const { files, ROOT } = require('./load.js');
+const { createCanvas } = require('./stage.js');
+
+const SITE = 'https://example.com/play/egg/'; // a subfolder, as on GitHub Pages
+const FRAME = 1000 / 120; // a fast screen
+const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+// phone: a touch screen. share: what the device's own share sheet answers, if it has one. siteAddress: og:url.
+function openPage({ phone = false, share, canCopy = true, siteAddress = '' }) {
+  const canvas = createCanvas(390, 760),
+    canvasEvents = {},
+    windowEvents = {},
+    elements = {},
+    saved = {},
+    sent = {};
+  let nextFrame,
+    now = 0;
+
+  const byId = id => (elements[id] ??= { hidden: id === 'share', textContent: '', value: '', focus() {}, select() {} });
+  elements.game = Object.assign(canvas, {
+    clientWidth: 390,
+    clientHeight: 760,
+    addEventListener: (name, listener) => (canvasEvents[name] = listener),
+    setPointerCapture() {},
+    focus() {}
+  });
+  const window = {
+    Date,
+    JSON,
+    Math,
+    Promise,
+    console,
+    performance,
+    devicePixelRatio: 1,
+    document: {
+      documentElement: { style: {} },
+      body: { style: {} },
+      title: 'One More Trap',
+      getElementById: byId,
+      querySelector: () => ({ content: siteAddress }),
+      fonts: { load: () => Promise.resolve() }
+    },
+    location: { hash: '', href: SITE },
+    localStorage: {
+      getItem: key => saved[key] ?? null,
+      setItem: (key, value) => {
+        saved[key] = value;
+      }
+    },
+    navigator: {
+      share:
+        share &&
+        (message => {
+          sent.shared = message;
+          return share();
+        }),
+      clipboard: canCopy
+        ? {
+            writeText: async words => {
+              sent.copied = words;
+            }
+          }
+        : undefined
+    },
+    matchMedia: query => ({ matches: query.includes('coarse') && phone }),
+    ResizeObserver: class {
+      observe() {}
+    },
+    addEventListener: (name, listener) => (windowEvents[name] = listener),
+    requestAnimationFrame: callback => (nextFrame = callback)
+  };
+  window.window = window.globalThis = window;
+  vm.createContext(window);
+  for (const file of files) vm.runInContext(read(file), window, file);
+
+  const run = seconds => {
+    for (const end = now + seconds * 1000; now < end; now += FRAME) nextFrame(now);
+  };
+  const tap = (x, y) => {
+    const event = { isPrimary: true, button: 0, offsetX: x, offsetY: y, pointerId: 1, preventDefault() {} };
+    canvasEvents.pointerdown(event);
+    run(0.03);
+    canvasEvents.pointerup(event);
+    canvasEvents.click(event);
+  };
+  const press = key => {
+    windowEvents.keydown({ key, preventDefault() {} });
+    run(0.05);
+    windowEvents.keyup({ key });
+  };
+  const goTo = hash => {
+    window.location.hash = hash;
+    windowEvents.hashchange();
+    run(0.2);
+  };
+  return { byId, saved, sent, run, tap, press, goTo };
+}
+
+// Starts a round, loses every egg and taps "Send this kitchen".
+async function loseAndSend(options) {
+  const page = openPage(options);
+  page.run(0.3);
+  page.tap(200, 300);
+  page.run(45);
+  assert.match(page.byId('say').textContent, /got through 0 traps/);
+  page.run(0.5);
+  page.tap(195, 640);
+  await settled();
+  return page;
+}
+const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test('nothing loads from another site, as About promises', () => {
+  const page = read('index.html').replace(/<meta property="og:[^>]*>/g, ''),
+    style = read('src/style.css');
+  assert.doesNotMatch(page, /(src|href)="?(https?:)?\/\//);
+  assert.doesNotMatch(page + style, /url\((https?:)?\/\/|@import/);
+  for (const file of files)
+    assert.doesNotMatch(read(file), /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|new Image|document\.cookie/, file);
+});
+
+test('every file the page asks for is there', () => {
+  const asked = [...read('index.html').matchAll(/(?:src|href)="([^"]+)"/g)].map(match => match[1]),
+    fromStyle = [...read('src/style.css').matchAll(/url\(([^)]+)\)/g)].map(match => path.join('src', match[1]));
+  assert(fromStyle.length);
+  for (const file of [...asked, ...fromStyle]) assert(fs.existsSync(path.join(ROOT, file)), file + ' is missing');
+  assert.strictEqual(files.at(-1), 'src/page.js');
+});
+
+test('a phone shares through its own sheet, with the words and the link apart', async () => {
+  const page = await loseAndSend({ phone: true, share: () => Promise.resolve() });
+  assert.match(page.sent.shared.text, /all six/);
+  assert.strictEqual(page.sent.shared.url, SITE + '#h-caiambra-x1');
+  assert(page.byId('share').hidden);
+
+  page.run(0.5);
+  page.tap(100, 700); // Play again starts a run at once
+  page.run(1.2);
+  page.press('m');
+  assert.strictEqual(page.saved['one-more-trap-mute'], '1');
+  page.press(' ');
+  page.goTo('#h-cahanbdc');
+  assert.match(page.byId('say').textContent, /./);
+});
+
+test('nothing else opens when the player closes the sheet', async () => {
+  const page = await loseAndSend({ phone: true, share: () => Promise.reject({ name: 'AbortError' }) });
+  assert(page.byId('share').hidden);
+});
+
+test('where the sheet is not allowed, a panel opens instead', async () => {
+  const page = await loseAndSend({
+    phone: true,
+    share: () => Promise.reject({ name: 'NotAllowedError' }),
+    siteAddress: 'https://game.test/x/'
+  });
+  const link = 'https://game.test/x/#h-caiambra-x1',
+    words = page.byId('words').value,
+    linkTo = id => new URL(page.byId(id).href).searchParams;
+  assert(!page.byId('share').hidden);
+  assert(words.endsWith(link));
+  assert.strictEqual(linkTo('to-whatsapp').get('text'), words);
+  assert.strictEqual(linkTo('to-x').get('url'), link);
+  assert(linkTo('to-x').get('text').length < 250);
+  assert.strictEqual(linkTo('to-reddit').get('url'), link);
+
+  await page.byId('copy').onclick();
+  assert.strictEqual(page.sent.copied, words);
+  assert.strictEqual(page.byId('copy').textContent, 'Copied');
+  page.press('Escape');
+  assert(page.byId('share').hidden);
+});
+
+test('when copying is blocked, the words are selected instead', async () => {
+  const page = await loseAndSend({ canCopy: false });
+  assert(!page.byId('share').hidden);
+  await page.byId('copy').onclick();
+  assert.match(page.byId('copy').textContent, /selected/);
+});

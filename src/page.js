@@ -1,0 +1,171 @@
+// Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
+// Connects the game to the web page: canvas, clock, input events, saved values and the share sheet. Loaded last.
+(function (Trap) {
+  const { TICK } = Trap.rules;
+  const LONGEST_FRAME = 0.1, // seconds. After a longer gap, such as a sleeping tab, the game just carries on
+    MAX_RATIO = 3;
+
+  const byId = id => document.getElementById(id);
+  const canvas = byId('game'),
+    sharePanel = byId('share'),
+    spoken = byId('say');
+  const isTouchFirst = matchMedia('(pointer: coarse)').matches;
+
+  // A browser may refuse to keep anything. The game then plays on without saves.
+  const SAVED = 'one-more-trap-';
+  const store = {
+    get(key) {
+      try {
+        return localStorage.getItem(SAVED + key);
+      } catch {
+        return null;
+      }
+    },
+    set(key, value) {
+      try {
+        localStorage.setItem(SAVED + key, value);
+      } catch {
+        // nothing to do
+      }
+    }
+  };
+
+  // Sharing: the device's own share sheet on phones, otherwise a small panel with copy and direct links.
+  const address = () => (document.querySelector('meta[property="og:url"]')?.content || location.href).split('#')[0];
+
+  function share(message) {
+    if (!navigator.share || !isTouchFirst) return openSharePanel(message);
+    navigator.share({ text: message.text, url: address() + message.link }).catch(error => {
+      if (error?.name !== 'AbortError') openSharePanel(message); // AbortError: the player closed the sheet
+    });
+  }
+
+  function openSharePanel({ title, text, link }) {
+    const url = address() + link,
+      everything = text + '\n' + url,
+      [firstLine] = text.split('\n'),
+      encode = encodeURIComponent;
+    byId('share-title').textContent = title;
+    byId('words').value = everything;
+    byId('copy').textContent = 'Copy message and link';
+    byId('to-whatsapp').href = 'https://wa.me/?text=' + encode(everything);
+    byId('to-x').href = `https://x.com/intent/post?text=${encode(text)}&url=${encode(url)}`;
+    byId('to-reddit').href = `https://www.reddit.com/submit?url=${encode(url)}&title=${encode(firstLine)}`;
+    sharePanel.hidden = false;
+    byId('copy').focus();
+  }
+
+  function closeSharePanel() {
+    sharePanel.hidden = true;
+    canvas.focus();
+  }
+
+  async function copyMessage() {
+    const words = byId('words');
+    try {
+      await navigator.clipboard.writeText(words.value);
+      byId('copy').textContent = 'Copied';
+    } catch {
+      words.focus();
+      words.select();
+      byId('copy').textContent = game.state.touch
+        ? 'Press and hold the text to copy'
+        : 'The text is selected, ready to copy';
+    }
+  }
+
+  byId('copy').onclick = copyMessage;
+  byId('close').onclick = closeSharePanel;
+  sharePanel.onclick = event => {
+    if (event.target === sharePanel) closeSharePanel();
+  };
+
+  const game = Trap.makeGame({
+    ctx: canvas.getContext('2d'),
+    name: document.title,
+    hash: location.hash,
+    store,
+    send: share,
+    say(words) {
+      spoken.textContent = words;
+    },
+    visit(url) {
+      Object.assign(document.createElement('a'), { href: url, target: '_blank', rel: 'noopener' }).click();
+    },
+    // Computers may have the call but nothing to shake.
+    buzz: navigator.vibrate && isTouchFirst ? ms => navigator.vibrate(ms) : null,
+    now: () => performance.now(),
+    audio: () => new (window.AudioContext || window.webkitAudioContext)(),
+    calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    touch: isTouchFirst
+  });
+  Trap.game = game;
+
+  function fitCanvas() {
+    const { clientWidth: width, clientHeight: height } = canvas,
+      ratio = Math.min(MAX_RATIO, window.devicePixelRatio || 1);
+    if (!width || !height) return;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    game.view.resize(width, height, ratio);
+  }
+  new ResizeObserver(fitCanvas).observe(canvas);
+  fitCanvas();
+
+  canvas.addEventListener('pointerdown', event => {
+    if (event.pointerType) game.state.touch = event.pointerType !== 'mouse'; // a laptop may have both
+    if (!event.isPrimary || event.button) return;
+    game.press(event.offsetX, event.offsetY);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // the finger is already gone
+    }
+  });
+  canvas.addEventListener('pointermove', event => event.isPrimary && game.drag(event.offsetX, event.offsetY));
+  canvas.addEventListener('pointerup', event => event.isPrimary && game.release());
+  canvas.addEventListener('pointercancel', event => event.isPrimary && game.release());
+  canvas.addEventListener('click', event => game.click(event.offsetX, event.offsetY));
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+
+  addEventListener('keydown', event => {
+    if (!sharePanel.hidden) {
+      if (event.key === 'Escape') closeSharePanel();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || !game.pressKey(event.key, event.repeat)) return;
+    game.state.touch = false;
+    event.preventDefault();
+  });
+  addEventListener('keyup', event => game.releaseKey(event.key));
+  addEventListener('blur', game.release);
+  addEventListener('hashchange', () => game.openLink(location.hash));
+
+  // Asks for the lettering now, because a canvas does not. Until it is here, another font stands in.
+  for (const font of ['400 20px "Bowlby One"', '700 20px Rubik', '500 20px Rubik'])
+    document.fonts?.load(font).catch(() => {});
+
+  // Some browsers and apps carry the page's color on around it, so it follows the look.
+  let pageColor = '';
+  function colorPage() {
+    const { page } = game.theme().colors;
+    if (page === pageColor) return;
+    pageColor = page;
+    for (const { style } of [document.documentElement, document.body]) style.background = page;
+    document.querySelector('meta[name="theme-color"]').content = page;
+  }
+  colorPage();
+
+  // The game moves in steps of a sixtieth of a second, whatever the screen's own speed.
+  let before = 0,
+    due = 0;
+  function frame(now) {
+    due += Math.min(LONGEST_FRAME, (now - before) / 1000 || 0);
+    before = now;
+    for (; due >= TICK; due -= TICK) game.tick();
+    game.draw(due / TICK);
+    colorPage();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

@@ -1,0 +1,29 @@
+name: Suggest a trap
+description: Got a mean idea for the kitchen? Tell us how it works.
+title: "Trap: "
+body:
+  - type: input
+    id: name
+    attributes:
+      label: What is it called?
+      placeholder: Something you would find in a kitchen
+    validations:
+      required: true
+  - type: textarea
+    id: does
+    attributes:
+      label: What does it do to the egg?
+    validations:
+      required: true
+  - type: textarea
+    id: beat
+    attributes:
+      label: How do you beat it?
+      description: Every trap has to be beatable with one thumb, by tapping or holding.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: A sketch, or a trap it would be cruel next to.

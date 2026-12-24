@@ -1,0 +1,267 @@
+// Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
+// Draws the board: the kitchen's shelves, the traps and the eggs in motion.
+(function (Trap) {
+  const { FLOORS, SHELF, EDGE, START, CEILING, TRAPS, KIND, slotAt, pinAt, mouseAt } = Trap.rules;
+  const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
+  const { BOARD_LEFT, FLOOR_HEIGHT } = Trap.layout;
+  const { TAU, clamp, lerp, easeOut } = Trap.math;
+  const { CREAM, YOLK, DARK } = Trap.colors;
+
+  const GAP = 44; // the hole at the end of a shelf
+
+  Trap.parts.board = game => {
+    const { view, state, modeAge, brush } = game;
+    const { ctx, fill, line, roundRect, box, circle, dot, oval } = brush;
+
+    function drawKitchen() {
+      const theme = game.theme();
+      theme.backdrop(view, view.boardTop + FLOORS * FLOOR_HEIGHT - 26);
+      drawFrame(theme);
+      for (let floor = 0; floor < FLOORS; floor++) {
+        drawWall(floor);
+        if (floor < FLOORS - 1) drawGap(floor);
+      }
+      // The hole that runners come through.
+      ctx.fillStyle = theme.colors.walls[0];
+      ctx.fillRect(BOARD_LEFT + 2, view.boardTop - 9, 40, 9);
+    }
+
+    function drawFrame({ colors, onBoard }) {
+      const left = BOARD_LEFT - 9,
+        top = view.boardTop - 9,
+        width = SHELF + 18,
+        height = FLOORS * FLOOR_HEIGHT + 18;
+      box(left + 7, top + 8, width, height, 14, colors.shadow);
+      box(left, top, width, height, 14, colors.frame);
+      onBoard(left, top, width);
+    }
+
+    const floorShape = floor => roundRect(BOARD_LEFT, view.ceilingY(floor), SHELF, CEILING, floor ? 3 : 7);
+
+    function drawWall(floor) {
+      ctx.save();
+      floorShape(floor);
+      ctx.clip();
+      game.theme().wall(floor, BOARD_LEFT, view.ceilingY(floor), SHELF);
+      ctx.restore();
+    }
+
+    // Where the egg drops to the next floor, with a small arrow above it.
+    function drawGap(floor) {
+      const left = floor % 2 ? BOARD_LEFT : BOARD_LEFT + SHELF - GAP,
+        top = view.ceilingY(floor),
+        middle = left + GAP / 2,
+        bob = Math.sin(state.time * 4) * 1.5;
+      ctx.fillStyle = game.theme().colors.walls[floor + 1];
+      ctx.fillRect(left, top + CEILING, GAP, 10);
+      ctx.beginPath();
+      ctx.moveTo(middle - 5, top + 80 + bob);
+      ctx.lineTo(middle + 5, top + 80 + bob);
+      ctx.lineTo(middle, top + 87 + bob);
+      ctx.closePath();
+      fill('rgba(255,243,220,.9)');
+    }
+
+    function drawAction() {
+      const theme = game.theme(),
+        mood = moodNow(),
+        isHome = ['won', 'pick', 'build', 'placed', 'back'].includes(state.mode);
+      state.splats.forEach(theme.broken);
+      theme.receiver(view.receiverX, view.shelfY(FLOORS - 1), mood, isHome ? drawCaught : undefined);
+      state.kitchen.forEach(drawTrap);
+      if (state.mode === 'build') state.spots.forEach(drawSpot);
+      if (state.darkFloor >= 0 && !['pick', 'build', 'placed'].includes(state.mode)) drawDark();
+      if (state.mode === 'run') state.fallLeft > 0 ? drawFallingEgg() : drawRunningEgg();
+      if (state.mode === 'won' && modeAge() < HOME_JUMP) drawArrivingEgg();
+      theme.sender(view.senderX, view.boardTop - 9, mood); // in front of an egg that is on its way out
+      state.bits.forEach(drawBit);
+      ctx.globalAlpha = 1;
+    }
+
+    // Which of the six is on its way, 0 to 5. In some themes no two look the same.
+    const whichEgg = () => EGGS - state.eggs;
+
+    // What the characters react to.
+    const moodNow = () => ({
+      sinceLaunch: state.time - state.launchSince,
+      sinceBreak: state.time - state.brokenSince,
+      sinceWin: state.time - state.homeSince,
+      left: state.eggs,
+      which: whichEgg(),
+      wins: state.beaten,
+      isRunning: state.mode === 'run',
+      near: state.mode === 'run' && state.floor === FLOORS - 1
+    });
+
+    function drawTrap(trap) {
+      const eggIsHere = trap.floor === state.floor && !state.fallLeft && ['run', 'dead', 'last'].includes(state.mode);
+      let x = view.slotX(trap),
+        y = view.shelfY(trap.floor),
+        scale = 1,
+        frames = 0;
+      if (eggIsHere && (trap.kind === KIND.pin || trap.kind === KIND.mouse)) {
+        frames = state.egg.frames;
+        const at = (trap.kind === KIND.pin ? pinAt : mouseAt)(slotAt(trap.slot), frames);
+        if (at < 12 || at > SHELF - 16) return; // it has left the floor
+        x = view.alongX(trap.floor, at);
+      }
+      if (trap === state.placed && state.mode === 'placed') {
+        const landing = clamp(modeAge() / 0.16, 0, 1),
+          bounce = clamp((modeAge() - 0.16) / 0.2, 0, 1);
+        y -= (1 - landing * landing) * 60;
+        scale = landing < 1 ? 1.25 : 1 + Math.sin(bounce * Math.PI) * 0.22;
+      }
+      brush.at(x, y, () => {
+        ctx.scale(scale, scale);
+        drawTrapAt(trap.kind, {
+          now: state.time + trap.slot, // so that two of a kind don't move together
+          sinceFired: state.time - (state.firedAt[game.placeOf(trap)] ?? -9),
+          frames,
+          facing: view.facing(trap.floor),
+          off: trap.floor === state.darkFloor
+        });
+      });
+      if (state.mode === 'ready' && state.challenge && trap === state.kitchen.at(-1)) drawRing(x, y);
+    }
+
+    // Draws a trap on (0, 0). See the theme's traps.js for what `pose` can hold.
+    function drawTrapAt(kind, pose) {
+      game.theme().traps[TRAPS[kind]]({ now: 0, sinceFired: 9, frames: 0, facing: 1, off: false, ...pose });
+    }
+
+    // Around the trap a friend added.
+    function drawRing(x, y) {
+      const part = (state.time * 0.9) % 1;
+      circle(x, y - 16, 20 + part * 16);
+      ctx.globalAlpha = 1 - part;
+      line(YOLK, 4);
+      ctx.globalAlpha = 1;
+    }
+
+    function drawSpot(spot, i) {
+      if (spot.state !== 'open') return;
+      const x = view.slotX(spot),
+        y = view.shelfY(spot.floor),
+        aimed = i === state.aim,
+        glow = 0.5 + 0.5 * Math.sin(state.time * 5 - spot.floor * 0.7 - spot.slot * 0.4);
+      roundRect(x - 20, y - 46, 40, 44, 11);
+      fill(aimed ? 'rgba(255,184,34,.55)' : `rgba(255,243,220,${0.13 + glow * 0.13})`);
+      ctx.setLineDash([5, 4]);
+      line(aimed ? YOLK : CREAM, aimed ? 3 : 2);
+      ctx.setLineDash([]);
+      box(x - 7, y - 25.5, 14, 3, 1.5, CREAM);
+      box(x - 1.5, y - 31, 3, 14, 1.5, CREAM);
+    }
+
+    // The light is off: only a circle around the egg can be seen.
+    function drawDark() {
+      const floor = state.darkFloor,
+        x = view.alongX(floor, state.egg.distance),
+        y = view.shelfY(floor) - state.egg.height - 14,
+        radius = lerp(300, 46, easeOut((state.time - state.darkSince) / 0.25));
+      ctx.save();
+      floorShape(floor);
+      ctx.clip();
+      drawDarkness(BOARD_LEFT, view.ceilingY(floor), SHELF, CEILING, x, y, radius);
+      circle(x, y, radius + 3);
+      line('rgba(6,35,34,.5)', 8);
+      ctx.restore();
+    }
+
+    // Everything in a box but a circle.
+    function drawDarkness(left, top, width, height, x, y, radius) {
+      ctx.beginPath();
+      ctx.rect(left, top, width, height);
+      ctx.arc(x, y, radius, 0, TAU, true);
+      ctx.fillStyle = DARK;
+      ctx.fill('evenodd');
+    }
+
+    function drawFallingEgg() {
+      const { floor, fallFrom, fallLeft } = state,
+        part = 1 - (fallLeft - view.between) / FALL_FRAMES;
+      game
+        .theme()
+        .runner(
+          lerp(fallFrom.x, view.alongX(floor + 1, START), easeOut(part)),
+          lerp(fallFrom.y, view.shelfY(floor + 1), part * part),
+          {
+            facing: floor < 0 ? 1 : view.facing(floor),
+            airborne: true,
+            vy: -300,
+            worry: 0.6,
+            squash: 0.12,
+            which: whichEgg()
+          }
+        );
+    }
+
+    function drawRunningEgg() {
+      const { egg, floor } = state,
+        before = state.eggBefore || egg,
+        distance = lerp(before.distance, egg.distance, view.between),
+        height = lerp(before.height, egg.height, view.between),
+        shelf = view.shelfY(floor),
+        sneezing = egg.sneezeIn > 0,
+        tremble = sneezing ? Math.sin(state.time * 60) : 0;
+      ctx.globalAlpha = 0.22;
+      oval(view.alongX(floor, distance), shelf + 0.5, 9 - height * 0.06, 2, '#04302d');
+      ctx.globalAlpha = 1;
+      if (egg.slide > 0 && !state.calm)
+        for (let i = 1; i < 4; i++)
+          box(
+            view.alongX(floor, distance - 10 - i * 8) - 4,
+            shelf - height - 6 - i * 4,
+            9,
+            2,
+            1,
+            'rgba(255,255,255,.4)'
+          );
+      game.theme().runner(view.alongX(floor, distance) + tremble, shelf - height, {
+        facing: view.facing(floor),
+        airborne: !egg.grounded,
+        vy: egg.vy,
+        walk: state.steps,
+        squash: state.squash,
+        spin: egg.backward ? clamp(state.spinFrames / 27, 0, 1) * TAU : 0,
+        worry: tremble ? 1 : state.worry,
+        flushed: sneezing,
+        which: whichEgg()
+      });
+    }
+
+    // From the end of the last shelf in one jump.
+    function drawArrivingEgg() {
+      const { catchAt, runner } = game.theme(),
+        part = modeAge() / HOME_JUMP,
+        shelf = view.shelfY(FLOORS - 1);
+      runner(
+        lerp(view.alongX(FLOORS - 1, EDGE), view.receiverX + catchAt.x, part),
+        shelf - catchAt.height * part - Math.sin(part * Math.PI) * 34,
+        { facing: -1, airborne: true, happy: true, which: whichEgg() }
+      );
+    }
+
+    // Drawn by the receiver, around (0, 0) where a runner ends up. The receiver can add to the pose.
+    function drawCaught(pose) {
+      if (state.mode === 'won' && modeAge() < HOME_JUMP) return;
+      const settling = state.mode === 'won' ? Math.max(0, 1 - (modeAge() - HOME_JUMP) / 0.4) : 0;
+      game.theme().runner(0, Math.sin(settling * 9) * settling * 3, {
+        facing: 1,
+        legs: false,
+        happy: true,
+        which: whichEgg(),
+        ...pose
+      });
+    }
+
+    function drawBit(bit) {
+      const { bits } = game.theme();
+      ctx.globalAlpha = clamp(bit.life * 3, 0, 1);
+      if (bit.isPiece) bits.drawPiece(bit);
+      else dot(bit.x, bit.y, bit.size, bit.color || bits.colors[bit.number % bits.colors.length]);
+    }
+
+    Object.assign(game, { drawKitchen, drawAction, drawTrapAt, drawDarkness });
+  };
+})((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

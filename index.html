@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One More Trap</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Get one egg to the chef. Then add a trap, beat it again, and send your kitchen to a friend.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="One More Trap">
+<meta property="og:description" content="Beat it. Make it worse. Send it to a friend.">
+<meta property="og:url" content="https://onemoretrap.com/">
+<meta property="og:image" content="https://onemoretrap.com/assets/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="An egg running through a kitchen full of traps">
+<meta name="theme-color" content="#ff7d5e">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<canvas id="game" tabindex="0" role="application" aria-label="One More Trap. Press space to hop, hold for a longer hop. After each win, press 1 to 3 to pick a trap, then arrow keys to pick a spot and Enter to place it for good. Escape goes back to the traps. Press S for settings, or question mark for how to play."></canvas>
+<div id="share" hidden role="dialog" aria-modal="true" aria-labelledby="share-title">
+<section>
+<h2 id="share-title">Send it to a friend</h2>
+<textarea id="words" readonly aria-label="Your message"></textarea>
+<button id="copy">Copy message and link</button>
+<nav aria-label="Share to"><a id="to-whatsapp" target="_blank" rel="noopener">WhatsApp</a><a id="to-x" target="_blank" rel="noopener">X</a><a id="to-reddit" target="_blank" rel="noopener">Reddit</a></nav>
+<button id="close">Close</button>
+</section>
+</div>
+<div id="say" aria-live="polite"></div>
+<!-- Plain scripts, in this order, so the game also opens straight from a folder. The tests read this list too. -->
+<script src="src/config.js"></script>
+<script src="src/math.js"></script>
+<script src="src/rules.js"></script>
+<script src="src/fairness.js"></script>
+<script src="src/kitchens.js"></script>
+<script src="src/view.js"></script>
+<script src="assets/colors.js"></script>
+<script src="src/brush.js"></script>
+<script src="assets/themes/kitchen/words.js"></script>
+<script src="assets/themes/kitchen/traps.js"></script>
+<script src="assets/themes/kitchen/egg.js"></script>
+<script src="assets/themes/kitchen/people.js"></script>
+<script src="assets/themes/kitchen/room.js"></script>
+<script src="assets/themes/kitchen/theme.js"></script>
+<script src="assets/themes/christmas/words.js"></script>
+<script src="assets/themes/christmas/traps.js"></script>
+<script src="assets/themes/christmas/gift.js"></script>
+<script src="assets/themes/christmas/people.js"></script>
+<script src="assets/themes/christmas/room.js"></script>
+<script src="assets/themes/christmas/theme.js"></script>
+<script src="src/sound.js"></script>
+<script src="src/flow.js"></script>
+<script src="src/placing.js"></script>
+<script src="src/run.js"></script>
+<script src="src/sharing.js"></script>
+<script src="src/board.js"></script>
+<script src="src/screen.js"></script>
+<script src="src/below.js"></script>
+<script src="src/chooser.js"></script>
+<script src="src/result.js"></script>
+<script src="src/panels.js"></script>
+<script src="src/settings.js"></script>
+<script src="src/input.js"></script>
+<script src="src/game.js"></script>
+<script src="src/page.js"></script>
+</body>
+</html>

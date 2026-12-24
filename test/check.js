@@ -1,0 +1,555 @@
+// Plays the game the way people do: whole rounds, links between friends, today's kitchen, settings and holiday looks.
+const assert = require('assert'),
+  test = require('node:test');
+const { rules, fairness, kitchens, layout, config } = require('./load.js');
+const { stage, autoplay, random } = require('./stage.js');
+
+const PHONE = [390, 760],
+  SHORT = [390, 722]; // no spare height, so everything is at its usual place
+const CHRISTMAS = new Date(2026, 11, 24),
+  SUMMER = new Date(2027, 5, 1);
+
+const isOpen = spot => spot.state === 'open';
+const codeOf = ({ state }) => kitchens.encode(state.kitchen);
+const hashIn = message => message.slice(message.lastIndexOf('#'));
+const pick = list => list[Math.floor(random() * list.length)];
+
+function wait({ game }, ticks) {
+  for (let i = 0; i < ticks; i++) game.tick();
+  game.draw();
+}
+// Plays on until a screen shows. Without a player, every egg just runs into the first trap.
+function playUntil(played, mode, player = () => {}) {
+  for (let i = 0; i < 60000 && played.state.mode !== mode; i++) {
+    player();
+    played.game.tick();
+  }
+  assert.strictEqual(played.state.mode, mode);
+}
+function start(played) {
+  played.game.tick();
+  played.game.press();
+  played.game.release();
+}
+function placeOne({ game, state }) {
+  for (let i = 1; i < 4 && state.mode === 'pick'; i++) {
+    game.tick();
+    game.pressKey(String(i));
+  }
+  for (let i = 0; i < 400 && !(state.spots.length === 20 && state.spots.some(isOpen)); i++) game.tick();
+  state.aim = state.spots.findIndex(isOpen);
+  game.pressKey('Enter');
+}
+
+test('every kitchen the game lets a player build can be cleared, and fits in a link', () => {
+  let cleared = 0,
+    longest = 0;
+  for (let round = 0; round < 6; round++) {
+    const played = stage(...PHONE),
+      { game, state } = played,
+      player = autoplay(played);
+    start(played);
+    for (let i = 0; i < 60000 && state.mode !== 'over'; i++) {
+      player();
+      game.tick();
+      assert(state.mode !== 'dead' && state.mode !== 'last', 'a planned run failed: ' + codeOf(played));
+      if (state.mode === 'pick') {
+        // Nothing is chosen and no spot shows until the player picks a trap.
+        assert.strictEqual(state.chosen, -1);
+        assert.strictEqual(state.spots.length, 0);
+        game.pressKey(String(1 + Math.floor(random() * state.offered.length)));
+      }
+      if (state.mode === 'build' && state.spots.length === 20 && state.spots.some(isOpen)) {
+        state.aim = state.spots.indexOf(pick(state.spots.filter(isOpen)));
+        game.pressKey('Enter');
+        cleared++;
+        assert.deepStrictEqual(kitchens.decode(codeOf(played)), state.kitchen);
+        longest = Math.max(longest, codeOf(played).length);
+      }
+    }
+    assert.strictEqual(state.eggs, 6);
+  }
+  assert(cleared > 60);
+  assert(longest <= 40);
+});
+
+test('a damaged link is refused', () => {
+  for (const bad of ['', 'a', 'zz', 'aaaa', 'am', '<b>', 'a'.repeat(200), undefined])
+    assert.strictEqual(kitchens.decode(bad), null, String(bad));
+  const { state } = stage(...PHONE, { hash: '#h-zzzz' });
+  assert.strictEqual(state.kind, 'free');
+  assert.match(state.note, /broken/);
+});
+
+test('the first links ever sent still open', () => {
+  for (const [code, traps] of [
+    ['caiamb', 3],
+    ['cahanbdc', 4],
+    ['caiambhdterfsgehqfnfjgffaaphbgkhoegalcdd', 20],
+    ['caodeehfggmhdhpfihsffajhbcteqcreafkbnalf', 20]
+  ])
+    assert.strictEqual(stage(...PHONE, { hash: '#h-' + code }).state.sentTraps, traps);
+});
+
+test('a kitchen goes to a friend, gets a trap and comes back', () => {
+  const sender = stage(...PHONE);
+  start(sender);
+  playUntil(sender, 'over');
+  const dare = sender.message();
+  assert.match(dare, /all six/);
+  assert.match(dare, /-x1$/);
+
+  const friend = stage(...PHONE, { hash: hashIn(dare) }),
+    player = autoplay(friend);
+  assert.strictEqual(friend.state.mode, 'ready');
+  assert.deepStrictEqual(friend.state.challenge, { beat: false, passes: 1 });
+  assert.strictEqual(codeOf(friend), codeOf(sender));
+  start(friend);
+  playUntil(friend, 'pick', player);
+  placeOne(friend);
+  playUntil(friend, 'back', player);
+  const reply = friend.message();
+  assert.match(reply, /I beat yours and added a trap\. Your turn/);
+  assert.match(reply, /-b2$/);
+
+  const again = stage(...PHONE, { hash: hashIn(reply) });
+  assert.strictEqual(again.state.sentTraps, 5);
+  assert.strictEqual(again.state.challenge.passes, 2);
+  start(again);
+  playUntil(again, 'over');
+  assert.match(again.message(), /beat me too/);
+
+  friend.game.pressKey(' '); // too soon: still meant for the egg
+  assert.strictEqual(friend.state.mode, 'back');
+  wait(friend, 40);
+  friend.game.pressKey(' '); // or keep going instead
+  playUntil(friend, 'pick', player);
+});
+
+test("today's kitchen: the same for everyone, saved, once a day, with a streak", () => {
+  const saved = {},
+    dayOne = day => new Date(2026, 11, 23 + day),
+    open = (day, store = saved) => stage(...PHONE, { hash: '#today', saved: store, date: dayOne(day) });
+
+  const first = open(1);
+  assert.strictEqual(first.state.kind, 'daily');
+  assert.strictEqual(codeOf(first), codeOf(open(1, {})));
+  start(first);
+  playUntil(first, 'pick', autoplay(first));
+  placeOne(first);
+  playUntil(first, 'dead');
+
+  const later = open(1); // the page was closed and opened again
+  assert.strictEqual(later.state.eggs, 5);
+  assert.strictEqual(later.state.kitchen.length, 8);
+  start(later);
+  playUntil(later, 'over');
+  assert.match(later.message(), /One More Trap, Dec 24: I beat 7 traps\n⭐💥💥💥💥💥💥\n/);
+  assert.strictEqual(open(1).state.kind, 'free');
+
+  const streakOn = day => {
+    const played = open(day);
+    start(played);
+    playUntil(played, 'over');
+    return JSON.parse(saved.daily).streak;
+  };
+  assert.strictEqual(streakOn(2), 2);
+  assert.strictEqual(streakOn(3), 3);
+  assert.strictEqual(streakOn(5), 1);
+  for (let day = 1; day <= 60; day++) {
+    const kitchen = kitchens.daily(day);
+    assert.strictEqual(kitchen.length, 7, 'day ' + day);
+    assert(kitchens.decode(kitchens.encode(kitchen)));
+  }
+});
+
+// Where things are on a SHORT screen.
+const GEAR = [346, 38],
+  SETTINGS = [
+    'Sound',
+    'Volume',
+    'Vibration',
+    'Less motion',
+    'Holiday look',
+    'Restart',
+    'How to play',
+    'About',
+    'Terms'
+  ];
+SETTINGS.push('Feedback', 'Contribute');
+const settingAt = name => {
+  const row = SETTINGS.indexOf(name);
+  assert(row >= 0, name);
+  return [250, (722 - (66 + SETTINGS.length * 52)) / 2 + 56 + row * 52 + 23];
+};
+const offerAt = i => [190, 722 - 408 + 50 + i * 113 + 50];
+const spotAt = ({ floor, slot }) => {
+  const along = rules.slotAt(slot),
+    left = layout.BOARD_LEFT;
+  return [floor % 2 ? left + rules.SHELF - along : left + along, 110 + floor * layout.FLOOR_HEIGHT + 70];
+};
+const tapper =
+  ({ game }) =>
+  (x, y) => {
+    game.press(x, y);
+    game.tick();
+    game.release();
+    game.click(x, y);
+    game.tick();
+    game.draw();
+  };
+
+test('settings work by touch', () => {
+  const played = stage(...SHORT),
+    { game, state } = played,
+    tap = tapper(played),
+    tapSetting = name => tap(...settingAt(name));
+  wait(played, 40);
+  tap(...GEAR);
+  assert.strictEqual(state.panel, 'settings');
+  for (const [name, key] of [
+    ['Sound', 'muted'],
+    ['Vibration', 'vibration'],
+    ['Less motion', 'calm'],
+    ['Holiday look', 'look']
+  ]) {
+    const before = state[key];
+    tapSetting(name);
+    assert.notStrictEqual(state[key], before, name);
+    tapSetting(name);
+    assert.strictEqual(state[key], before, name);
+  }
+  tap(60, 60); // a miss inside the panel leaves it open
+  assert.strictEqual(state.panel, 'settings');
+
+  // Volume follows the finger, and turning it up brings the sound back.
+  const [, slider] = settingAt('Volume');
+  tapSetting('Sound');
+  game.press(200, slider);
+  game.drag(256, slider + 40);
+  game.release();
+  assert.strictEqual(state.volume, 0.5);
+  assert.strictEqual(state.muted, false);
+  game.drag(320, slider);
+  assert.strictEqual(state.volume, 0.5);
+  game.press(330, slider);
+  game.release();
+  game.click(330, slider);
+  assert.strictEqual(state.volume, 1);
+
+  tapSetting('Feedback');
+  tapSetting('Contribute');
+  assert.deepStrictEqual(played.visited, [config.SOURCE + '/issues', config.SOURCE]);
+  for (const [name, panel] of [
+    ['About', 'about'],
+    ['Terms', 'terms'],
+    ['How to play', 'help']
+  ]) {
+    if (!state.panel) tap(...GEAR);
+    tapSetting(name);
+    assert.strictEqual(state.panel, panel);
+    tap(200, 400); // on the panel itself
+    assert.strictEqual(state.panel, panel);
+    const [cross] = game.hotspots;
+    tap(cross.x + 30, cross.y + 30);
+    assert.strictEqual(state.panel, '');
+  }
+  assert.strictEqual(state.mode, 'ready');
+});
+
+test('from the terms, about and how to play there is a way back to settings', () => {
+  const said = [],
+    played = stage(...SHORT, { say: words => said.push(words) }),
+    { game, state } = played,
+    tap = tapper(played);
+  const ways = {
+    arrow() {
+      const [, arrow] = game.hotspots;
+      assert(arrow.width >= 58 && arrow.height >= 58, 'too small for a finger on a short phone');
+      tap(arrow.x + 30, arrow.y + 30);
+    },
+    outside: () => tap(195, 715),
+    escape: () => game.pressKey('Escape')
+  };
+  for (const name of ['Terms', 'About', 'How to play'])
+    for (const [way, goBack] of Object.entries(ways)) {
+      wait(played, 1);
+      tap(...GEAR);
+      tap(...settingAt(name));
+      goBack();
+      assert.strictEqual(state.panel, 'settings', `${name}, ${way}`);
+      assert.match(said.at(-1), /^Settings/);
+      ways.escape();
+      assert.strictEqual(state.panel, '');
+    }
+
+  // With keys, the same row is selected again.
+  game.pressKey('s');
+  for (let i = 0; i < 3; i++) game.pressKey('ArrowUp');
+  game.pressKey('Enter');
+  assert.strictEqual(state.panel, 'terms');
+  game.pressKey('Escape');
+  assert.match(game.settingsRows()[state.selected].name, /Terms/);
+  game.pressKey('Escape');
+
+  game.pressKey('?'); // straight from the game, so back is the game
+  ways.escape();
+  assert.strictEqual(state.panel, '');
+});
+
+test('the card at the end ignores a tap that was still meant for the egg', () => {
+  const played = stage(...SHORT),
+    { game, state } = played,
+    pressPlayAgain = () => {
+      const { x, y } = game.hotspots[2]; // after the gear and Send
+      tapper(played)(x + 5, y + 5);
+    };
+  start(played);
+  playUntil(played, 'over');
+  wait(played, 20);
+  pressPlayAgain();
+  game.pressKey(' ');
+  assert.strictEqual(state.mode, 'over');
+  const words = played.wordsOnScreen();
+  for (const shown of [/The house wins/, /Trap 4 was one too many/, /Candy canes/, /Play again/])
+    assert.match(words, shown);
+  wait(played, 20);
+  pressPlayAgain();
+  assert.strictEqual(state.mode, 'run');
+});
+
+test('a trap is chosen and placed by touch, one tap each', () => {
+  const played = stage(...SHORT),
+    { game, state } = played,
+    tap = tapper(played);
+  start(played);
+  playUntil(played, 'pick', autoplay(played));
+  game.draw();
+  tap(...offerAt(0));
+  assert.strictEqual(state.mode, 'pick'); // a hop meant for the egg, just as the panel opens, picks nothing
+  wait(played, 40);
+  tap(200, 120);
+  assert.strictEqual(state.mode, 'pick'); // nor does a tap on the board behind it
+
+  game.press(...offerAt(1));
+  game.pressKey('1');
+  game.tick();
+  game.click(...offerAt(1)); // the finger went down on the last screen, so it can't place anything on this one
+  assert.strictEqual(state.mode, 'build');
+  assert.strictEqual(state.kitchen.length, 4);
+
+  wait(played, 40);
+  tap(195, 722 - 178 + 85); // Pick another trap
+  assert.strictEqual(state.mode, 'pick');
+  wait(played, 40);
+  tap(...offerAt(2));
+  assert.strictEqual(state.mode, 'build');
+  assert.strictEqual(state.chosen, 2);
+
+  wait(played, 40);
+  const open = state.spots.find(isOpen);
+  tap(...spotAt(state.spots.find(spot => !isOpen(spot))));
+  assert.strictEqual(state.kitchen.length, 4);
+  tap(...spotAt(open));
+  assert.strictEqual(state.kitchen.length, 5);
+  assert.strictEqual(state.mode, 'placed');
+  tap(...spotAt(open)); // placed for good, and the same finger can't make the next egg hop
+  assert.strictEqual(state.kitchen.length, 5);
+});
+
+test('the egg waits while a panel is open, and for a moment after', () => {
+  const played = stage(...SHORT),
+    { game, state } = played,
+    tap = tapper(played);
+  start(played);
+  wait(played, 28);
+  tap(...GEAR);
+  assert.strictEqual(state.panel, 'settings');
+  const before = { ...state.egg };
+  wait(played, 200);
+  tap(195, 715);
+  assert.strictEqual(state.panel, '');
+  wait(played, 30);
+  assert.deepStrictEqual({ ...state.egg }, before);
+  wait(played, 20);
+  assert.notStrictEqual(state.egg.distance, before.distance);
+  assert(!state.pressed && !state.holding);
+});
+
+test('a trap that fits nowhere can not be chosen, and when none fits the game ends', t => {
+  const played = stage(...SHORT, { hash: '#h-caiambhdterfsgehqfnfjgffaaphbgkhoegalcdd' }),
+    { game, state } = played;
+  Object.assign(state, { kitchen: state.kitchen.slice(0, 12), sentTraps: 0, kind: 'free', mode: 'won' });
+  t.mock.method(fairness, 'spot', (_, kind) => (kind === state.offered[0] ? 'cruel' : 'open'));
+  playUntil(played, 'pick');
+  game.tick();
+  game.pressKey('1');
+  assert.strictEqual(state.mode, 'pick');
+  assert.match(state.note, /No fair spot left/);
+  game.pressKey('2');
+  assert.strictEqual(state.mode, 'build');
+
+  state.mode = 'won';
+  t.mock.method(fairness, 'spot', () => 'cruel');
+  playUntil(played, 'over');
+  assert(state.isFull);
+});
+
+test('a holiday look comes and goes with the calendar', () => {
+  const lookOn = (year, month, day) => stage(...PHONE, { date: new Date(year, month - 1, day, 23, 59) }).state.look;
+  assert.strictEqual(lookOn(2026, 11, 30), '');
+  assert.strictEqual(lookOn(2026, 12, 1), 'christmas');
+  assert.strictEqual(lookOn(2026, 12, 30), 'christmas');
+  assert.strictEqual(lookOn(2026, 12, 31), '');
+  assert.strictEqual(lookOn(2027, 1, 1), '');
+
+  // For looks still to come: one that runs past the end of the year, and one of a single day.
+  const looks = [
+    { name: 'a', first: '12-31', last: '01-02' },
+    { name: 'b', first: '03-05', last: '03-05' }
+  ];
+  for (const [month, day, name] of [
+    [12, 30, ''],
+    [12, 31, 'a'],
+    [1, 1, 'a'],
+    [1, 2, 'a'],
+    [1, 3, ''],
+    [3, 5, 'b'],
+    [3, 6, '']
+  ])
+    assert.strictEqual(config.lookOn(new Date(2027, month - 1, day), looks), name, `${month}-${day}`);
+});
+
+test('a holiday look changes no rule and no shared word', () => {
+  const both = [CHRISTMAS, SUMMER].map(date => stage(...PHONE, { hash: '#h-cahanbdc', date })),
+    [dressed, plain] = both;
+  assert.notStrictEqual(dressed.state.look, plain.state.look);
+  assert.strictEqual(dressed.message(), plain.message());
+  assert.doesNotMatch(dressed.message(), /egg|gift|kitchen|house|chef|hen\b|santa/i);
+  assert.strictEqual(codeOf(dressed), codeOf(plain));
+  for (const { game } of both) game.press();
+  for (let i = 0; i < 400; i++) {
+    for (const { game } of both) {
+      if (i === 60 || i === 120) game.press();
+      if (i === 66 || i === 150) game.release();
+      game.tick();
+    }
+    assert.deepStrictEqual(dressed.state.egg, plain.state.egg);
+    assert.strictEqual(dressed.state.mode, plain.state.mode);
+  }
+});
+
+test('a look stays for the whole game, also over midnight', () => {
+  const date = new Date(2026, 11, 30, 23, 59),
+    played = stage(...PHONE, { date });
+  start(played);
+  date.setDate(31);
+  wait(played, 200);
+  assert.strictEqual(played.state.look, 'christmas');
+  played.game.newGame();
+  assert.strictEqual(played.state.look, '');
+});
+
+test('every theme has a drawing and words for every trap, and what they say fits', () => {
+  for (const month of [5, 11]) {
+    const { game } = stage(...PHONE, { date: new Date(2026, month, 24) }),
+      { traps, words } = game.theme();
+    assert.deepStrictEqual(Object.keys(traps).sort(), [...rules.TRAPS].sort());
+    assert.deepStrictEqual(Object.keys(words.traps).sort(), [...rules.TRAPS].sort());
+    for (const { name, does, tip } of Object.values(words.traps)) assert(name && does && tip);
+  }
+});
+
+test('every theme can show each trap at work, moving and still', () => {
+  for (const date of [SUMMER, CHRISTMAS])
+    for (const calm of ['0', '1']) {
+      const played = stage(...PHONE, { date, saved: { calm } }),
+        { game, state } = played;
+      start(played);
+      playUntil(played, 'pick', autoplay(played));
+      for (let kind = 0; kind < rules.TRAPS.length; kind += 3) {
+        state.offered = [kind, kind + 1, kind + 2];
+        for (let i = 0; i < 60; i++) wait(played, 5);
+      }
+    }
+});
+
+test('settings are remembered, and the holiday switch shows only when there is a holiday look', () => {
+  const saved = {},
+    first = stage(...SHORT, { saved });
+  for (const key of ['s', '4', '5', 'Escape']) first.game.pressKey(key);
+  const { state } = stage(...SHORT, { saved });
+  assert.strictEqual(state.calm, true);
+  assert.strictEqual(state.look, '');
+
+  const summer = stage(...SHORT, { date: SUMMER });
+  for (const key of ['s', '0']) summer.game.pressKey(key); // one row fewer, so the tenth is now a link
+  assert.strictEqual(summer.visited.length, 1);
+});
+
+test("restart asks twice, resets a friend's kitchen, and isn't there for today's", () => {
+  const played = stage(...SHORT, { hash: '#h-cahanbdc-b2' }),
+    { game, state } = played;
+  start(played);
+  playUntil(played, 'pick', autoplay(played));
+  placeOne(played);
+  game.pressKey('s');
+  game.pressKey('6');
+  assert.strictEqual(state.kitchen.length, 5);
+  game.pressKey('6');
+  assert.strictEqual(codeOf(played), 'cahanbdc');
+  assert.deepStrictEqual(
+    [state.mode, state.panel, state.eggs, state.kind, state.challenge.passes],
+    ['ready', '', 6, 'friend', 2]
+  );
+
+  const daily = stage(...SHORT, { hash: '#today' });
+  start(daily);
+  wait(daily, 600);
+  const { eggs } = daily.state;
+  assert(eggs < 6);
+  for (const key of ['s', '6', '6', 'Escape']) daily.game.pressKey(key); // the sixth row is How to play there
+  assert.strictEqual(daily.state.eggs, eggs);
+  assert.strictEqual(daily.state.kind, 'daily');
+});
+
+test('a phone buzzes for every broken egg, unless that is switched off', () => {
+  for (const [saved, buzzes] of [
+    [{}, 6],
+    [{ buzz: '0' }, 0]
+  ]) {
+    const played = stage(...SHORT, { saved });
+    start(played);
+    playUntil(played, 'over');
+    assert.strictEqual(played.buzzes.length, buzzes);
+  }
+});
+
+test('hints name what the player has in hand', () => {
+  for (const mouse of [false, true]) {
+    const played = stage(1440, 900, { date: SUMMER, mouse }),
+      { game, state } = played,
+      howTo = mouse ? /Click or press Space to hop\. Hold to hop further/ : /Tap to hop\. Hold to hop further/,
+      wrong = mouse ? /\b[Tt]ap\b/ : /\b([Cc]lick|Space)\b/;
+    const reads = words => {
+      assert.match(played.wordsOnScreen(), words);
+      assert.doesNotMatch(played.wordsOnScreen(), wrong);
+    };
+    state.time = 1;
+    reads(howTo);
+    reads(mouse ? /Click or press Space to start/ : /Tap to start/);
+    game.pressKey('?');
+    reads(howTo);
+    game.pressKey('Escape');
+    start(played);
+    reads(howTo);
+    playUntil(played, 'pick', autoplay(played));
+    reads(/Pick a trap/);
+    game.pressKey('1');
+    wait(played, 60);
+    reads(mouse ? /Click a spot/ : /Tap a spot/);
+    game.pressKey('s');
+    game.pressKey('5');
+    reads(mouse ? /Click again to start over/ : /Tap again to start over/);
+  }
+});

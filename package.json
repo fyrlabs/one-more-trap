@@ -1,0 +1,27 @@
+{
+  "name": "one-more-trap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A one-thumb browser game: beat the kitchen, add a trap, beat it again, and send it to a friend.",
+  "keywords": ["game", "browser-game", "canvas", "platformer", "javascript"],
+  "homepage": "https://onemoretrap.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fyrlabs/one-more-trap.git"
+  },
+  "bugs": "https://github.com/fyrlabs/one-more-trap/issues",
+  "author": "Sathvik Cheela",
+  "license": "SEE LICENSE IN README.md",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node test/check.js && node test/page.js && node test/fair.js",
+    "pictures": "node tools/pictures.js && node tools/readme.js"
+  },
+  "devDependencies": {
+    "@fontsource/bowlby-one": "^5.0.0",
+    "@fontsource/rubik": "^5.0.0",
+    "@napi-rs/canvas": "^1.2.1"
+  }
+}
