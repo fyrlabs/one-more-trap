@@ -23,7 +23,16 @@ function openPage({ phone = false, share, canCopy = true, siteAddress = '', host
   let nextFrame,
     now = 0;
 
-  const byId = id => (elements[id] ??= { hidden: id === 'share', textContent: '', value: '', focus() {}, select() {} });
+  const byId = id =>
+    (elements[id] ??= {
+      hidden: id === 'share' || id === 'pull',
+      textContent: '',
+      value: '',
+      style: {},
+      dataset: {},
+      focus() {},
+      select() {}
+    });
   elements.game = Object.assign(canvas, {
     clientWidth: 390,
     clientHeight: 760,
@@ -48,7 +57,7 @@ function openPage({ phone = false, share, canCopy = true, siteAddress = '', host
       querySelector: () => ({ content: siteAddress }),
       fonts: { load: () => Promise.resolve() }
     },
-    location: { hash, href: SITE + hash, hostname: host },
+    location: { hash, href: SITE + hash, hostname: host, reload: () => (sent.reloads = (sent.reloads || 0) + 1) },
     screen: { width: 390 },
     URLSearchParams,
     localStorage: {
@@ -94,6 +103,21 @@ function openPage({ phone = false, share, canCopy = true, siteAddress = '', host
     canvasEvents.pointerup(event);
     canvasEvents.click(event);
   };
+  // A finger that goes down, moves and lets go.
+  const drag = (from, to) => {
+    const event = ([x, y]) => ({
+      isPrimary: true,
+      button: 0,
+      pointerType: 'touch',
+      offsetX: x,
+      offsetY: y,
+      clientX: x,
+      clientY: y
+    });
+    canvasEvents.pointerdown(event(from));
+    canvasEvents.pointermove(event(to));
+    canvasEvents.pointerup(event(to));
+  };
   const press = key => {
     windowEvents.keydown({ key, preventDefault() {} });
     run(0.05);
@@ -104,14 +128,14 @@ function openPage({ phone = false, share, canCopy = true, siteAddress = '', host
     windowEvents.hashchange();
     run(0.2);
   };
-  return { byId, saved, sent, run, tap, press, goTo };
+  return { byId, saved, sent, run, tap, drag, press, goTo };
 }
 
 // Starts a round, loses every egg and taps "Send this kitchen".
 async function loseAndSend(options) {
   const page = openPage(options);
   page.run(0.3);
-  page.tap(200, 300);
+  page.tap(195, 710); // Play
   page.run(45);
   assert.match(page.byId('say').textContent, /got through 0 traps/);
   page.run(0.5);
@@ -170,6 +194,24 @@ test('a phone shares through its own sheet, with the words and the link apart', 
   page.press(' ');
   page.goTo('#h-cahanbdc');
   assert.match(page.byId('say').textContent, /./);
+});
+
+test('pulling down refreshes, but never during a round', () => {
+  const page = openPage({ phone: true });
+  page.run(0.3);
+  page.drag([200, 200], [200, 260]); // not far enough
+  page.drag([100, 200], [350, 330]); // sideways
+  page.drag([200, 400], [200, 200]); // up
+  assert.strictEqual(page.sent.reloads, undefined);
+  assert(page.byId('pull').hidden);
+  page.tap(195, 710); // Play
+  page.drag([200, 200], [200, 400]);
+  assert.strictEqual(page.sent.reloads, undefined);
+
+  const waiting = openPage({ phone: true });
+  waiting.run(0.3);
+  waiting.drag([200, 200], [200, 400]);
+  assert.strictEqual(waiting.sent.reloads, 1);
 });
 
 test('nothing else opens when the player closes the sheet', async () => {

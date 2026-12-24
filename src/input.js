@@ -36,7 +36,8 @@
         if (hotspot) return;
       }
       if (state.panel) return;
-      if (state.mode === 'ready') return game.launch();
+      // A key starts the round from anywhere. A finger or a mouse has the Play button.
+      if (state.mode === 'ready') return pageX === undefined && game.launch();
       if (state.mode === 'run') state.holding = state.pressed = true;
     }
 
@@ -146,6 +147,7 @@
       if (key === 'm') return did(game.toggleMute);
       if (mode === 'back' || mode === 'over') return resultKey(key);
       if (mode === 'ready' && key === 'd') return did(game.startDaily);
+      if (mode === 'ready' && key === 'Enter') return did(press);
       return HOP_KEYS.includes(key) && did(press);
     }
 

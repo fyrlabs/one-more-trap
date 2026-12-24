@@ -199,6 +199,23 @@ const tapper =
     game.draw();
   };
 
+test('only the Play button or a key starts a round', () => {
+  const played = stage(...SHORT),
+    { game, state } = played,
+    tap = tapper(played);
+  wait(played, 40);
+  tap(200, 300);
+  assert.strictEqual(state.mode, 'ready');
+  tap(195, 690);
+  assert.strictEqual(state.mode, 'run');
+  for (const key of [' ', 'Enter']) {
+    const { game, state } = stage(...SHORT);
+    game.tick();
+    game.pressKey(key);
+    assert.strictEqual(state.mode, 'run');
+  }
+});
+
 test('settings work by touch', () => {
   const played = stage(...SHORT),
     { game, state } = played,
@@ -537,7 +554,7 @@ test('hints name what the player has in hand', () => {
     };
     state.time = 1;
     reads(howTo);
-    reads(mouse ? /Click or press Space to start/ : /Tap to start/);
+    reads(/Play/);
     game.pressKey('?');
     reads(howTo);
     game.pressKey('Escape');

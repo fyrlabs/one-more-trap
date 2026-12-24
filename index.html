@@ -20,7 +20,7 @@
 <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
-<canvas id="game" tabindex="0" role="application" aria-label="One More Trap. Press space to hop, hold for a longer hop. After each win, press 1 to 3 to pick a trap, then arrow keys to pick a spot and Enter to place it for good. Escape goes back to the traps. Press S for settings, or question mark for how to play."></canvas>
+<canvas id="game" tabindex="0" role="application" aria-label="One More Trap. Press space to start and to hop, hold for a longer hop. After each win, press 1 to 3 to pick a trap, then arrow keys to pick a spot and Enter to place it for good. Escape goes back to the traps. Press S for settings, or question mark for how to play."></canvas>
 <div id="share" hidden role="dialog" aria-modal="true" aria-labelledby="share-title">
 <section>
 <h2 id="share-title">Send it to a friend</h2>
@@ -30,6 +30,7 @@
 <button id="close">Close</button>
 </section>
 </div>
+<div id="pull" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.5-5.4M17 2.5v4.6h-4.6"/></svg></div>
 <div id="say" aria-live="polite"></div>
 <!-- Plain scripts, in this order, so the game also opens straight from a folder. The tests read this list too. -->
 <script src="src/config.js"></script>

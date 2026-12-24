@@ -50,6 +50,35 @@ canvas:focus-visible {
   overflow: hidden;
   clip-path: inset(50%);
 }
+#pull {
+  position: fixed;
+  top: -48px;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #fff3dc;
+  box-shadow: 0 2px 8px rgba(23, 48, 47, 0.35);
+  pointer-events: none;
+}
+#pull[data-ready='true'] {
+  background: #17302f;
+}
+#pull path {
+  fill: none;
+  stroke: #17302f;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#pull[data-ready='true'] path {
+  stroke: #fff;
+}
+#pull svg {
+  display: block;
+  width: 26px;
+  margin: 9px;
+}
 #share {
   position: fixed;
   inset: 0;

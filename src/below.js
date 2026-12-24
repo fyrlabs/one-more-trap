@@ -8,8 +8,8 @@
     LINE_WIDTH = 346;
 
   Trap.parts.below = game => {
-    const { env, view, state, brush, button, hint } = game;
-    const { text, thinText, title, thinLine } = brush;
+    const { env, view, state, brush, button } = game;
+    const { thinText, title, thinLine } = brush;
 
     const words = () => game.theme().words;
     const nameOf = trap => game.wordsFor(trap.kind).name;
@@ -38,18 +38,18 @@
     // Before the first egg: what kind of kitchen this is, and how to start.
     function drawStart(y) {
       const { challenge, kitchen, kind } = state;
-      title(startTitle(), MIDDLE, y + 84, 21);
-      thinLine(startLine(), MIDDLE, y + 109, 16, LINE_WIDTH);
+      const up = challenge ? 5 : 0; // makes room for one more line
+      title(startTitle(), MIDDLE, y + 84 - up, 21);
+      thinLine(startLine(), MIDDLE, y + 109 - up * 1.6, 16, LINE_WIDTH);
       if (challenge) {
         const passedOn = challenge.passes > 1 ? `. Passed on ${challenge.passes} times` : '';
-        thinText(`Newest: ${nameOf(kitchen.at(-1))}${passedOn}`, MIDDLE, y + 131, 14.5);
+        thinText(`Newest: ${nameOf(kitchen.at(-1))}${passedOn}`, MIDDLE, y + 120, 14.5);
       }
-      const hasPlayed = env.store.get('played');
-      if (kind === 'free' && hasPlayed && !game.isDailyDone())
-        return button(`Today's ${words().place}`, 95, y + 126, 200, 42, game.startDaily);
-      const steady = kind === 'free' && hasPlayed,
-        blinkOn = (state.time * 1.4) % 1 < 0.7;
-      if (steady || blinkOn) text(hint('to start'), MIDDLE, y + (challenge ? 154 : 138), 16);
+      const top = y + (challenge ? 132 : 126),
+        offerDaily = kind === 'free' && env.store.get('played') && !game.isDailyDone();
+      const [left, width] = offerDaily ? [24, 167] : [95, 200];
+      button('Play', left, top, width, challenge ? 38 : 42, game.launch, { isMain: true });
+      if (offerDaily) button(`Today's ${words().place}`, 199, top, 167, 42, game.startDaily);
     }
 
     function startTitle() {

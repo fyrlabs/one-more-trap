@@ -112,9 +112,33 @@
   new ResizeObserver(fitCanvas).observe(canvas);
   fitCanvas();
 
+  // Pull down to refresh. Only while no round is in play, so a finger that slips while hopping never ends one.
+  const PULL = 110, // how far, in the page's pixels
+    pullSign = byId('pull');
+  let pull = null; // where the finger went down, and how far it has pulled: {x, y, far}
+
+  function startPull({ pointerType, clientX: x, clientY: y }) {
+    const isBetweenRounds = !game.state.panel && ['ready', 'over'].includes(game.state.mode);
+    pull = pointerType === 'touch' && isBetweenRounds ? { x, y, far: 0 } : null;
+  }
+  function movePull({ clientX, clientY }) {
+    if (!pull) return;
+    const down = clientY - pull.y;
+    pull.far = down > Math.abs(clientX - pull.x) ? Math.min(down, PULL) : 0;
+    pullSign.hidden = pull.far < 10;
+    pullSign.dataset.ready = pull.far === PULL;
+    pullSign.style.transform = `translate(-50%, ${pull.far * 0.7}px) rotate(${pull.far * 2}deg)`;
+  }
+  function endPull(isLetGo) {
+    if (isLetGo && pull?.far === PULL) return location.reload();
+    pull = null;
+    pullSign.hidden = true;
+  }
+
   canvas.addEventListener('pointerdown', event => {
     if (event.pointerType) game.state.touch = event.pointerType !== 'mouse'; // a laptop may have both
     if (!event.isPrimary || event.button) return;
+    startPull(event);
     game.press(event.offsetX, event.offsetY);
     try {
       canvas.setPointerCapture(event.pointerId);
@@ -122,9 +146,17 @@
       // the finger is already gone
     }
   });
-  canvas.addEventListener('pointermove', event => event.isPrimary && game.drag(event.offsetX, event.offsetY));
-  canvas.addEventListener('pointerup', event => event.isPrimary && game.release());
-  canvas.addEventListener('pointercancel', event => event.isPrimary && game.release());
+  canvas.addEventListener('pointermove', event => {
+    if (!event.isPrimary) return;
+    movePull(event);
+    game.drag(event.offsetX, event.offsetY);
+  });
+  for (const name of ['pointerup', 'pointercancel'])
+    canvas.addEventListener(name, event => {
+      if (!event.isPrimary) return;
+      endPull(name === 'pointerup');
+      game.release();
+    });
   canvas.addEventListener('click', event => game.click(event.offsetX, event.offsetY));
   canvas.addEventListener('contextmenu', event => event.preventDefault());
 
