@@ -1,0 +1,159 @@
+// What must hold on every floor, however strange, with whatever the player does: nothing gets stuck, lost or torn from one
+// frame to the next. Longer with LONG=1.
+const assert = require('assert'),
+  test = require('node:test');
+const { rules, looks } = require('./load.js');
+const { stage } = require('./stage.js');
+const { randomFrom } = require('./random.js');
+const { PHONE, DAYS } = require('./helpers.js');
+
+const { TRAPS, SLOTS, FLOORS, SHELF, CEILING, newEgg, step } = rules;
+const { LOOKS } = looks;
+const MORE = process.env.LONG ? 20 : 1;
+const EGG_HEIGHT = 25;
+
+const random = randomFrom(+process.env.SEED || 41);
+const below = n => Math.floor(random() * n);
+const oneOf = list => list[below(list.length)];
+
+// Any traps in any spots. Most of these could never be built.
+const anyFloor = (kinds, floor = 0) =>
+  Array.from({ length: SLOTS }, (_, slot) => ({ floor, slot, kind: oneOf(kinds) })).filter(() => random() < 0.6);
+const inWords = traps => traps.map(({ slot, kind }) => slot + TRAPS[kind]).join(' ') || 'no traps';
+
+// Somebody who presses whenever, for however long.
+function anyTaps(eagerness) {
+  let hold = 0;
+  return () => {
+    const pressed = random() < eagerness;
+    if (pressed) hold = 1 + below(34);
+    return { pressed, held: hold-- > 0 };
+  };
+}
+
+test('no floor and no taps make a runner stick, leave the board or lose count', () => {
+  for (let i = 0; i < 12000 * MORE; i++) {
+    const { kinds, body } = LOOKS[oneOf(Object.keys(LOOKS))],
+      traps = anyFloor(kinds),
+      taps = anyTaps(oneOf([0, 0.01, 0.03, 0.1])),
+      [egg, twin] = [newEgg(body), newEgg(body)],
+      where = () => `${body}, ${inWords(traps)}, frame ${egg.frames}`;
+    let result = 'run';
+    while (result === 'run') {
+      const input = taps(),
+        events = [];
+      result = step(egg, traps, input, events);
+      // The same taps give the same run, also when nobody asks what happened.
+      assert.deepStrictEqual(step(twin, traps, input), result, where());
+      for (const name in egg) assert(egg[name] === twin[name], `${name}, ${where()}`);
+      for (const value of Object.values(egg)) assert(typeof value !== 'number' || Number.isFinite(value), where());
+      assert(egg.distance >= 9 && egg.distance <= SHELF, `at ${egg.distance}, ${where()}`);
+      // It may be a little below the shelf only as it leaves the floor.
+      assert(egg.height >= 0 || result === 'exit', `at height ${egg.height}, ${where()}`);
+      assert(egg.height <= CEILING - EGG_HEIGHT, `at height ${egg.height}, ${where()}`);
+      for (const { type } of events) assert(typeof type === 'string' && type, where());
+      assert(egg.frames < 3000, 'it never gets anywhere: ' + where());
+    }
+  }
+});
+
+// Everything that is drawn of the runner, frame by frame, in a real game with these traps and taps.
+function filmOf(look, kitchen, taps, ticks) {
+  const { game, state } = stage(...PHONE, { date: DAYS[look] }),
+    theme = game.theme(),
+    draw = theme.runner,
+    film = [];
+  let frame = null;
+  theme.runner = (x, y, pose) => {
+    if (state.mode === 'run' && 'walk' in pose) frame = { x, y, ...pose };
+    draw(x, y, pose);
+  };
+  state.kitchen = kitchen;
+  game.launch();
+  const sounds = [];
+  for (const [name, play] of Object.entries(game.sounds))
+    if (typeof play === 'function')
+      game.sounds[name] = (...values) => {
+        sounds.push(name);
+        play(...values);
+      };
+  for (let i = 0; i < ticks && state.mode === 'run'; i++) {
+    const { pressed, held } = taps();
+    if (pressed) game.press();
+    else if (!held) game.release();
+    sounds.length = 0;
+    frame = null;
+    game.tick();
+    game.view.between = 1;
+    game.drawAction();
+    film.push(frame && { ...frame, floor: state.floor, sounds: [...sounds] });
+  }
+  return film;
+}
+
+// How far a runner may move, turn or change its shape in one frame. What happens at once by intent makes a sound.
+const FAR = 9, // units
+  TURN = 0.25, // radians, which is a somersault
+  STRETCH = 0.08;
+const turnOf = ({ spin = 0, lean = 0 }) => lean - spin;
+
+test('a runner moves smoothly from one frame to the next, whatever it runs into', () => {
+  for (let round = 0; round < 25 * MORE; round++) {
+    const look = oneOf(Object.keys(LOOKS)),
+      kitchen = Array.from({ length: FLOORS }, (_, floor) => anyFloor(LOOKS[look].kinds, floor)).flat(),
+      film = filmOf(look, kitchen, anyTaps(oneOf([0.01, 0.04])), 1500);
+    film.forEach((now, i) => {
+      const before = film[i - 1];
+      if (!now || !before || now.floor !== before.floor) return;
+      const where = `${look}, ${inWords(kitchen.filter(({ floor }) => floor === now.floor))}, frame ${i}, ${now.sounds}`;
+      const moved = Math.hypot(now.x - before.x, now.y - before.y),
+        turned = Math.abs(((turnOf(now) - turnOf(before) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+      assert(moved < FAR, `jumped ${moved.toFixed(1)}: ${where}`);
+      // A flip starts with two steps at once.
+      assert(turned < (now.sounds.includes('flip') ? 2 * TURN : TURN), `turned ${turned.toFixed(2)}: ${where}`);
+      if (!now.sounds.length)
+        assert(
+          Math.abs(now.squash - before.squash) < STRETCH,
+          `changed shape by ${now.squash - before.squash}: ${where}`
+        );
+    });
+  }
+});
+
+test('what is drawn is where the rules say it is, and nothing dangerous is invisible', () => {
+  const ZOOM = 2,
+    WIDTH = 200,
+    HEIGHT = 160,
+    SHELF_Y = 130,
+    HIDDEN = 4, // units of a trap's solid part that may stick out of its drawing
+    LOOSE = 16; // and what may stick out of the solid part, such as a tail or a flame
+  for (const [look, date] of Object.entries(DAYS)) {
+    const { game, canvas } = stage(WIDTH * ZOOM, HEIGHT * ZOOM, { date }),
+      ctx = canvas.getContext('2d');
+    for (const kind of LOOKS[look].kinds.filter(kind => rules.ruleOf[kind].solid))
+      for (const frames of [0, 30, 60, 90]) {
+        const solid = rules.solidAt(kind, 2, frames),
+          { half, bottom, top, since } = solid;
+        if (since >= 0 && since < 15) continue; // it has just landed, in a cloud of dust or splinters
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.setTransform(ZOOM, 0, 0, ZOOM, (WIDTH / 2) * ZOOM, SHELF_Y * ZOOM);
+        game.drawTrapAt(kind, { now: 3.3, frames, fall: rules.FALLING.has(kind) && solid });
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const isDrawn = (x, height) =>
+          data[(Math.round((SHELF_Y - height) * ZOOM) * canvas.width + Math.round((x + WIDTH / 2) * ZOOM)) * 4 + 3] >
+          200;
+        let [left, right, highest] = [Infinity, -Infinity, -Infinity];
+        for (let height = Math.max(bottom, 0) + 0.5; height < SHELF_Y; height += 0.5)
+          for (let x = -60; x <= 60; x += 0.5) {
+            if (!isDrawn(x, height)) continue;
+            if (height < top) [left, right] = [Math.min(left, x), Math.max(right, x)];
+            if (Math.abs(x) < half && (height < top + LOOSE || !rules.FALLING.has(kind)))
+              highest = Math.max(highest, height);
+          }
+        const what = `${look}: ${TRAPS[kind]} at frame ${frames}, drawn from ${left} to ${right} and up to ${highest}`;
+        assert(left < -half + HIDDEN && right > half - HIDDEN && highest > top - HIDDEN, `${what}: too small`);
+        assert(left > -half - LOOSE && right < half + LOOSE && highest <= top + LOOSE, `${what}: too big`);
+      }
+  }
+});

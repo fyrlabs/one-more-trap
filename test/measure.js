@@ -1,5 +1,8 @@
 // Measures the traps, alone and two at a time. No rule knows about pairs: what is found here is what comes out of the
 // rules. tools/tune.js prints it, and test/check.js looks after the parts that must hold.
+const { execFile } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
 const { rules, looks, fairness } = require('./load.js');
 const { randomFrom } = require('./random.js');
 
@@ -7,10 +10,10 @@ const { TRAPS, SLOTS, START, RUN_A_FRAME, newEgg, step, missWatcher } = rules;
 const TAP = 7,
   LONG = 30; // frames
 
-// Sends a runner along a floor. It hops once, at the place `hopAt`, or not at all. Answers whether it gets through, and
-// how often a trap missed it by a hair.
-function walk(traps, body, { hopAt = Infinity, hold = TAP } = {}) {
-  const egg = newEgg(body),
+// Sends a runner along a floor. It hops once, at the place `hopAt`, or not at all. late: the frames that everything on the
+// floor is ahead of it. Answers whether it gets through, and how often a trap missed it by a hair.
+function walk(traps, body, { hopAt = Infinity, hold = TAP, late = 0 } = {}) {
+  const egg = { ...newEgg(body), frames: late },
     isMissed = missWatcher(traps);
   let nearMisses = 0,
     sinceHop = -1;
@@ -27,15 +30,20 @@ const getsThrough = (traps, body, hop) => walk(traps, body, hop).isThrough;
 
 // The longest row of frames in which one hop gets a runner through, with a tap or a long press. Answers {frames, hop: the
 // one in the middle}.
-function hopWindow(traps, body) {
+const placeAt = frame => START + frame * RUN_A_FRAME;
+function rowOf(traps, body, hold) {
   let best = { frames: 0 };
-  for (const hold of [TAP, LONG])
-    for (let at = 0, frames = 0; at < 110; at++) {
-      const placeAt = frame => START + frame * RUN_A_FRAME;
-      frames = getsThrough(traps, body, { hopAt: placeAt(at), hold }) ? frames + 1 : 0;
-      if (frames > best.frames) best = { frames, hop: { hopAt: placeAt(at - (frames >> 1)), hold } };
-    }
+  for (let at = 0, frames = 0; at < 110; at++) {
+    frames = getsThrough(traps, body, { hopAt: placeAt(at), hold }) ? frames + 1 : 0;
+    if (frames > best.frames) best = { frames, hop: { hopAt: placeAt(at - (frames >> 1)), hold } };
+  }
   return best;
+}
+const framesFor = (traps, body, hold) => rowOf(traps, body, hold).frames;
+function hopWindow(traps, body) {
+  const tap = rowOf(traps, body, TAP),
+    long = rowOf(traps, body, LONG);
+  return long.frames > tap.frames ? long : tap;
 }
 
 // Where a player may put a trap that stands alone.
@@ -86,30 +94,8 @@ function pairsOf(look) {
   return found;
 }
 
-// How each trap plays, summed up in one number: a long game of random presses on floors with only that trap. It changes
-// when anything about the trap does. Links hold traps and no rules, so once a trap is live its number has to stay.
-const RECORD = {
-  forks: 705074606,
-  burner: 623388073,
-  cleaver: 730087906,
-  toaster: 219131228,
-  pin: 49359266,
-  butter: 297026685,
-  syrup: 723824794,
-  pepper: 617121272,
-  grater: 597980666,
-  mouse: 687905056,
-  spatula: 642773794,
-  lights: 635224921,
-  icicle: 384840854,
-  snowball: 975568126,
-  storm: 863891851,
-  train: 182776799,
-  dance: 253294012,
-  helium: 470103404,
-  rocket: 932386274,
-  blower: 465788991
-};
+// How one trap plays, summed up in one number: a long game of random presses on floors with only that trap. It changes
+// when anything about the trap does.
 function playsAs(kind) {
   const random = randomFrom(2026),
     below = n => Math.floor(random() * n);
@@ -129,7 +115,80 @@ function playsAs(kind) {
   }
   return sum;
 }
-// The traps whose number isn't the one on record, each with its new one.
-const changedTraps = () => TRAPS.map((id, kind) => [id, playsAs(kind)]).filter(([id, number]) => RECORD[id] !== number);
 
-module.exports = { walk, getsThrough, hopWindow, trapsOf, pairsOf, changedTraps, playsAs };
+// By how many frames a runner that walks through could be early or late and still get through. PLENTY: any number, because
+// nothing on this floor goes by a clock, or because it is not close.
+const PLENTY = 20;
+function spareFrames(traps, body) {
+  const spare = sign => {
+    let frames = 0;
+    while (frames < PLENTY && getsThrough(traps, body, { late: sign * (frames + 1) })) frames++;
+    return frames;
+  };
+  return getsThrough(traps, body) ? Math.min(spare(-1), spare(1)) : -1;
+}
+
+// One floor in a few letters: what happens to a runner that only walks (x: it breaks, w: it gets through, and after it the
+// frames to spare if they are few), how many frames in a row a tap and a long press work, and * where a player may build it.
+function floorInShort(look, traps) {
+  const { body } = looks.LOOKS[look],
+    spare = spareFrames(traps, body),
+    walks = spare < 0 ? 'x' : 'w' + (spare < PLENTY ? spare : '');
+  const isFair =
+    traps.every(({ kind, slot }) => fairness.of(look).spot([], kind, 0, slot) === 'open') &&
+    fairness.of(look).fair(traps);
+  return `${walks},${framesFor(traps, body, TAP)},${framesFor(traps, body, LONG)}${isFair ? '*' : ''}`;
+}
+
+// How every trap of a look plays, alone in each spot and before each other trap at every distance. It is kept in
+// test/record/, one line to a trap or a pair, so that a change shows exactly what it moved.
+function recordOf(look) {
+  const { kinds } = looks.LOOKS[look],
+    lines = [];
+  for (const kind of kinds)
+    lines.push(
+      [
+        TRAPS[kind],
+        '#' + playsAs(kind),
+        ...Array.from({ length: SLOTS }, (_, slot) => `${slot}:${floorInShort(look, [{ floor: 0, slot, kind }])}`)
+      ].join(' ')
+    );
+  for (const first of kinds)
+    for (const second of kinds) {
+      const cells = [];
+      for (let one = 0; one < SLOTS; one++)
+        for (let two = one + 1; two < SLOTS; two++) {
+          const floor = [
+            { floor: 0, slot: one, kind: first },
+            { floor: 0, slot: two, kind: second }
+          ];
+          cells.push(`${one}${two}:${floorInShort(look, floor)}`);
+        }
+      lines.push([TRAPS[first], '>', TRAPS[second], ...cells].join(' '));
+    }
+  return lines.join('\n') + '\n';
+}
+
+// Works the record of every look out side by side, each in a process of its own.
+const recordNow = () =>
+  Promise.all(
+    Object.keys(looks.LOOKS).map(
+      look =>
+        new Promise((resolve, reject) =>
+          execFile(process.execPath, [__filename, '--record', look], { maxBuffer: 1e8 }, (error, out) =>
+            error ? reject(error) : resolve([look, out])
+          )
+        )
+    )
+  );
+const recordFile = look => path.join(__dirname, 'record', look + '.txt');
+
+module.exports = { PLENTY, walk, getsThrough, hopWindow, spareFrames, trapsOf, pairsOf, recordNow, recordFile };
+
+if (require.main === module) {
+  const [what, look] = process.argv.slice(2);
+  if (what === '--record') process.stdout.write(recordOf(look));
+  else if (what === '--write')
+    recordNow().then(all => all.forEach(([name, lines]) => fs.writeFileSync(recordFile(name), lines)));
+  else console.log('Usage: node test/measure.js --write    puts how everything plays now on record, in test/record/');
+}

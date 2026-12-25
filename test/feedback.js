@@ -1,0 +1,387 @@
+// What players found while playing, each as the rule it should follow. Every one of these was wrong once. When a player
+// finds something new, it gets a test here that fails first, and then the fix.
+const assert = require('assert'),
+  test = require('node:test');
+const fs = require('fs'),
+  path = require('path');
+const { rules, fairness, kitchens, ROOT } = require('./load.js');
+const { stage, random } = require('./stage.js');
+const { walk, getsThrough } = require('./measure.js');
+const {
+  PHONE,
+  SHORT,
+  SUMMER,
+  CHRISTMAS,
+  NEW_YEAR,
+  DAYS,
+  LOOKS,
+  isOpen,
+  pick,
+  wait,
+  playUntil,
+  onOneFloor
+} = require('./helpers.js');
+
+test('a dangerous trap alone always asks a walker for a hop, wherever it is offered', () => {
+  for (const [look, { kinds, body }] of Object.entries(LOOKS))
+    for (const kind of kinds)
+      for (let slot = 0; slot < rules.SLOTS; slot++) {
+        const trap = { floor: 0, slot, kind };
+        if (fairness.of(look).spot([], kind, 0, slot) !== 'open') continue;
+        if (rules.ruleOf[kind].solid)
+          assert(
+            !getsThrough([trap], body),
+            `${look}: nobody has to hop over ${rules.TRAPS[kind]} in spot ${slot + 1}`
+          );
+        else assert(rules.SOFT.has(kind) || rules.TRAPS[kind] === 'lights');
+      }
+});
+
+test('one trap can make the next one easier: butter and honey each get a walker past every falling trap', () => {
+  const { KIND, SLOTS, FALLING } = rules;
+  for (const [look, { kinds, body }] of Object.entries(LOOKS))
+    for (const soft of [KIND.butter, KIND.syrup].filter(kind => kinds.includes(kind)))
+      for (const falls of kinds.filter(kind => FALLING.has(kind)))
+        for (let one = 0; one < SLOTS; one++)
+          for (let two = one + 1; two < SLOTS; two++) {
+            const floor = [
+                { floor: 0, slot: one, kind: soft },
+                { floor: 0, slot: two, kind: falls }
+              ],
+              names = floor.map(({ slot, kind }) => `${rules.TRAPS[kind]} in spot ${slot + 1}`);
+            assert(!getsThrough([floor[1]], body), look);
+            assert(getsThrough(floor, body), `${look}: ${names.join(', then ')}`);
+          }
+  // Nobody wrote that down for a pair, so the same two can undo each other: butter makes up for what honey lost.
+  const { syrup, butter, cleaver } = KIND,
+    [first, second, fourth] = [
+      [0, butter],
+      [1, syrup],
+      [3, cleaver]
+    ].map(([slot, kind]) => ({ floor: 0, slot, kind }));
+  assert(getsThrough([second, fourth], 'egg'));
+  assert(!getsThrough([first, second, fourth], 'egg'));
+});
+
+test('no code names a pair of traps, and the step that moves a runner names none at all', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/rules.js'), 'utf8'),
+    [before, after] = source.split('const RULES = {'),
+    table = after.slice(0, after.indexOf('\n  };')),
+    named = text => rules.TRAPS.filter(id => new RegExp(`\\b${id}\\b`).test(text.replace(/\/\/.*/g, '')));
+  assert.deepStrictEqual(named(before), []);
+  const engine = after.slice(table.length, after.indexOf('Trap.rules = {'));
+  assert.deepStrictEqual(named(engine), []);
+  // Nor does the entry of one trap mention another.
+  const entries = table.split(/^ {4}(?=[a-z]+: \{)/m).slice(1);
+  assert.strictEqual(entries.length, rules.TRAPS.length);
+  entries.forEach((entry, kind) => {
+    const says = /says: '\w+'/g; // the name of a sound can be the name of a trap
+    assert.deepStrictEqual(named(entry.replace(says, '')), [rules.TRAPS[kind]]);
+  });
+});
+
+test('a trap that throws or pushes back does it every time, not once', () => {
+  const egg = rules.newEgg(),
+    traps = [{ floor: 0, slot: 2, kind: rules.KIND.spatula }];
+  let throws = 0;
+  for (let i = 0; i < 700; i++) {
+    const events = [];
+    if (rules.step(egg, traps, { pressed: false, held: false }, events) !== 'run') break;
+    throws += events.filter(({ type }) => type === 'flip').length;
+  }
+  assert(throws > 5);
+});
+
+test('every trap reacts to what runs past it, in every look', () => {
+  for (const [look, date] of Object.entries(DAYS))
+    for (const kind of LOOKS[look].kinds) {
+      const id = rules.TRAPS[kind],
+        { game, state } = onOneFloor(date, [rules.ruleOf[kind].moves > 0 ? 1 : 2, id]),
+        { traps } = game.theme(),
+        draw = traps[id];
+      // Draws it as it is now, and as it would be with nobody near.
+      const pictureOf = pose => {
+        const { game: other, canvas } = pictures;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.setTransform(1, 0, 0, 1, 80, 130);
+        other.theme().traps[id](pose);
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data.join();
+      };
+      const pictures = stage(160, 150, { date });
+      const poses = [];
+      traps[id] = pose => {
+        poses.push(pose);
+        draw(pose);
+      };
+      for (let i = 0; i < 160 && state.floor < 1 && state.mode === 'run'; i++) {
+        game.tick();
+        if (i % 4 === 0 || state.mode !== 'run') game.draw(1);
+      }
+      for (let i = 0; i < 6; i++) {
+        game.tick();
+        game.draw(1);
+      }
+      const nobody = {
+        sinceFired: 9,
+        hasFired: false,
+        sinceHit: 9,
+        gap: -999,
+        height: 0,
+        tug: 0,
+        off: false,
+        frames: 0
+      };
+      const reactions = poses.filter(pose => pictureOf(pose) !== pictureOf({ ...pose, ...nobody }));
+      assert(reactions.length > 2, `${look}: ${id} takes no notice`);
+    }
+});
+
+test('every card in Pick a trap moves, in every look and also with less motion', () => {
+  for (const date of [SUMMER, CHRISTMAS, NEW_YEAR])
+    for (const calm of [false, true]) {
+      const played = stage(...PHONE, { date, calm }),
+        { game, state, canvas } = played,
+        { kinds } = LOOKS[game.lookName()],
+        ctx = canvas.getContext('2d');
+      for (const kind of kinds) {
+        const pictures = new Set();
+        for (let count = 0; count < 120; count += 6) {
+          state.time = 5 + count / 60;
+          game.drawLoop(kind, 0, 0, 172, 89, count);
+          pictures.add(ctx.getImageData(0, 0, 172, 89).data.join());
+        }
+        assert(pictures.size > 8, `${rules.TRAPS[kind]} stands still in ${game.lookName()}, calm ${calm}`);
+      }
+    }
+});
+
+// Fairness as it is, but with only these kinds fitting anywhere.
+function onlyTheseFit(t, look, fits) {
+  const real = fairness.of(look);
+  t.mock.method(fairness, 'of', () => ({ ...real, spot: (_, kind) => (fits(kind) ? 'open' : 'cruel') }));
+}
+
+test('a trap is offered only when it fits somewhere, and the game ends when none does', t => {
+  const { kinds } = LOOKS.kitchen,
+    offerWith = fits => {
+      onlyTheseFit(t, 'kitchen', fits);
+      const played = stage(...SHORT, { hash: '#k-caiambhdterfsgehqfnfjg' });
+      Object.assign(played.state, { sentTraps: 0, kind: 'free', mode: 'won' });
+      playUntil(played, kinds.some(fits) ? 'pick' : 'over');
+      t.mock.restoreAll();
+      return played;
+    };
+  const two = offerWith(kind => kind === kinds[2] || kind === kinds[11]);
+  assert.deepStrictEqual([...two.state.offered].sort(), [kinds[2], kinds[11]].sort());
+  two.game.tick();
+  wait(two, 40);
+  two.game.pressKey('2');
+  assert.strictEqual(two.state.mode, 'build');
+  assert(two.state.spots.some(isOpen));
+
+  assert(offerWith(() => false).state.isFull);
+});
+
+test('an offered trap has a fair spot, in every look and for the whole game', () => {
+  for (const look of Object.keys(LOOKS))
+    for (let round = 0; round < 3; round++) {
+      const kitchen = kitchens.starter(look);
+      while (kitchen.length < 20) {
+        const { offered, spotsFor } = kitchens.offer(kitchen, random, look)(),
+          choices = spotsFor.map(spots => spots.filter(isOpen));
+        if (!offered.length) {
+          for (const kind of LOOKS[look].kinds) assert(!fairness.of(look).spots(kitchen, kind).some(isOpen));
+          break;
+        }
+        assert.strictEqual(new Set(offered).size, offered.length);
+        assert(offered.filter(kind => rules.SOFT.has(kind)).length < 2);
+        for (const open of choices) assert(open.length, `${look}: a trap without a spot`);
+        const i = Math.floor(random() * offered.length),
+          { floor, slot } = pick(choices[i]);
+        kitchen.push({ floor, slot, kind: offered[i] });
+      }
+    }
+});
+
+test('what falls comes down fast, stays a moment, and goes back up slowly', () => {
+  const { FALLING, PERIOD, SLOTS } = rules;
+  assert(FALLING.size > 0);
+  for (const kind of FALLING)
+    for (let slot = 0; slot < SLOTS; slot++) {
+      const atRest = rules.solidAt(kind, slot, 0),
+        isResting = ({ bottom, top }) => Math.abs(bottom - atRest.bottom) + Math.abs(top - atRest.top) < 0.01,
+        at = frame => rules.solidAt(kind, slot, 3 * PERIOD + frame);
+      let lands = 0;
+      while (!(at(lands).bottom === 0 && at(lands - 1).bottom > 0)) lands++;
+      let falls = 0,
+        rises = 0,
+        stays = 0;
+      while (!isResting(at(lands - falls))) falls++;
+      while (at(lands + stays).bottom === 0) stays++;
+      while (!isResting(at(lands + rises))) rises++;
+      assert(atRest.bottom > 40, 'high enough to run under');
+      assert(falls <= 6, `falls in ${falls} frames`);
+      assert(stays >= 5, `lies there for ${stays} frames`);
+      assert(rises > 40, `is back up in ${rises} frames`);
+    }
+});
+
+test('honey slows and holds, butter and ice speed up, and the runner leans to match', () => {
+  const { KIND, RUN_A_FRAME } = rules;
+  // How far a runner gets in one frame, right on top of a trap, and whether it can hop there.
+  const on = id => {
+    const egg = { ...rules.newEgg(), distance: rules.slotAt(2) },
+      traps = [{ floor: 0, slot: 2, kind: KIND[id] }],
+      go = pressed => rules.step(egg, traps, { pressed, held: pressed });
+    go(false);
+    const before = egg.distance;
+    go(true);
+    return { speed: (egg.distance - before) / RUN_A_FRAME, hops: !egg.grounded };
+  };
+  assert(on('syrup').speed < 0.7 && !on('syrup').hops);
+  assert(on('butter').speed > 1.3 && on('butter').hops);
+
+  for (const [date, id, isRight] of [
+    [SUMMER, 'butter', lean => lean < -0.3],
+    [CHRISTMAS, 'butter', lean => lean < -0.3],
+    [SUMMER, 'syrup', lean => lean > 0.15],
+    [CHRISTMAS, 'syrup', lean => lean > 0.15],
+    [NEW_YEAR, 'syrup', lean => lean > 0.15]
+  ]) {
+    const { game, state } = stage(...PHONE, { date });
+    state.kitchen = [{ floor: 0, slot: 0, kind: rules.KIND[id] }];
+    game.launch();
+    const leans = [];
+    while (state.floor < 1) {
+      game.tick();
+      game.draw(1);
+      leans.push(state.posture.lean);
+    }
+    assert(leans.some(isRight), id);
+    assert(Math.abs(leans.at(-1)) < 0.05, id + ', upright again');
+  }
+});
+
+test('a hop off ice or butter looks slippery until it lands', () => {
+  // Answers whether the feet are out from under it, in the air and right after it lands.
+  const hopWith = (id, slot) => {
+    const { game, state } = stage(...PHONE, { date: CHRISTMAS });
+    state.kitchen = [{ floor: 0, slot, kind: rules.KIND[id] }];
+    game.launch();
+    while (state.floor < 0 || state.egg.distance < 160) game.tick();
+    state.pressed = true;
+    const inAir = [];
+    do {
+      game.tick();
+      inAir.push(state.posture.skids);
+    } while (!state.egg.grounded);
+    const landed = inAir.pop();
+    return [new Set(inAir), landed, state.egg.slide > 0];
+  };
+  const [onIce, landed, isSliding] = hopWith('butter', 1);
+  assert.deepStrictEqual([...onIce], [true]);
+  assert.strictEqual(landed, isSliding);
+  assert(isSliding, 'a tap on ice lands on its feet too late');
+  assert.deepStrictEqual([...hopWith('forks', 4)[0]], [false]);
+});
+
+test('a near miss widens the eyes in every look, whatever came close', () => {
+  const { KIND, START, RUN_A_FRAME } = rules;
+  const scares = (traps, body, hop) => walk(traps, body, hop).nearMisses;
+  for (const { kinds, body } of Object.values(LOOKS))
+    for (const kind of kinds) {
+      const { solid, moves } = rules.ruleOf[kind],
+        trap = [{ floor: 0, slot: moves > 0 ? 0 : 2, kind }];
+      if (!solid) {
+        assert.strictEqual(scares(trap, body), 0, rules.TRAPS[kind]);
+        continue;
+      }
+      // Some hops get over it with room to spare, and some only just.
+      const seen = new Set();
+      for (let at = 0; at < 60; at++)
+        for (const hold of [5, 7, 9, 30]) {
+          const hop = { hopAt: START + at * RUN_A_FRAME, hold };
+          if (getsThrough(trap, body, hop)) seen.add(scares(trap, body, hop) > 0);
+        }
+      assert(seen.has(true), rules.TRAPS[kind]);
+      // What drops from the ceiling always comes down right in front of whoever hops over it.
+      if (!rules.FALLING.has(kind)) assert(seen.has(false), rules.TRAPS[kind]);
+    }
+
+  // In the game. Skidding out from under the cleaver is close, and it keeps its calm where nothing is near.
+  const run = (...floor) => {
+    const { game, state } = stage(...PHONE, { date: SUMMER });
+    state.kitchen = floor.map(([slot, id]) => ({ floor: 0, slot, kind: KIND[id] }));
+    game.launch();
+    for (let i = 0; i < 110 && state.floor < 1; i++) game.tick();
+    return state;
+  };
+  assert(run([1, 'butter'], [2, 'cleaver']).scaredAt > 0);
+  assert(run([1, 'butter']).scaredAt < 0);
+});
+
+// Sends a runner along a floor with one trap. It hops once, `from` that far before the trap, for `hold` frames.
+function meet(name, look, { from = -Infinity, hold = 0, slot = 2 } = {}) {
+  const egg = rules.newEgg(LOOKS[look].body),
+    trap = { floor: 0, slot, kind: rules.KIND[name] },
+    types = [];
+  let hopped = -1,
+    highest = 0,
+    landed = 0;
+  for (let i = 0; i < 700; i++) {
+    const events = [];
+    if (hopped < 0 && rules.slotAt(slot) - egg.distance <= from) hopped = i;
+    const since = hopped < 0 ? -1 : i - hopped,
+      result = rules.step(egg, [trap], { pressed: since === 0, held: since >= 0 && since < hold }, events);
+    types.push(...events.map(({ type }) => type));
+    highest = Math.max(highest, egg.height);
+    if (types.at(-1) === 'thud') landed ||= egg.distance;
+    if (result !== 'run') return { ok: result === 'exit', types, highest, landed, frames: i };
+  }
+  return { ok: false, types, highest, landed };
+}
+
+test('a trap does what its picture says, in each look', () => {
+  const TAP = { from: 32, hold: 5 },
+    LONG = { from: 50, hold: 30 };
+  // An icicle falls and breaks, and a small hop clears the heap.
+  assert(!meet('icicle', 'christmas').ok && meet('icicle', 'christmas').types.includes('smash'));
+  assert(meet('icicle', 'christmas', TAP).ok);
+  assert(rules.snowballSize(60) > rules.snowballSize(0) * 1.8);
+  // Hops fall short in a snowstorm.
+  assert(meet('storm', 'christmas', LONG).landed < meet('lights', 'christmas', LONG).landed - 25);
+  // A gift that lands on the train rides along, and one that runs into it breaks.
+  const ride = meet('train', 'christmas', { from: 5, hold: 9, slot: 0 });
+  assert(ride.ok && ride.types.includes('board') && ride.frames > meet('lights', 'christmas').frames + 20);
+  assert(!meet('train', 'christmas', { slot: 0 }).ok);
+  // The dance floor never pops a balloon, and helium takes it all the way up.
+  const dance = meet('dance', 'newyear');
+  assert(dance.ok && dance.types.filter(type => type === 'dance').length > 1);
+  assert.strictEqual(meet('helium', 'newyear').highest, rules.CEILING - 25);
+  // The rocket flies low, and a hop at the right moment clears it.
+  assert(!meet('rocket', 'newyear').ok);
+  assert(meet('rocket', 'newyear', { from: 90, hold: 9 }).ok);
+  // The blower pushes back every time, until a long hop.
+  assert(meet('blower', 'newyear').types.filter(type => type === 'push').length > 5);
+  assert(meet('blower', 'newyear', { from: 50, hold: 30 }).ok);
+});
+
+test('the heading is level with the settings button', () => {
+  for (const size of [[320, 568], PHONE, SHORT, [1440, 900]]) {
+    const { game } = stage(...size, { date: SUMMER }),
+      { ctx } = game.brush,
+      { fillText } = ctx;
+    let middle;
+    ctx.fillText = (words, x, y) => {
+      if (words !== 'One More Trap') return;
+      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = ctx.measureText('T');
+      middle = y + (down - up) / 2;
+    };
+    game.draw();
+    ctx.fillText = fillText;
+    const [gear] = game.hotspots;
+    assert(Math.abs(middle - (gear.y + gear.height / 2)) < 1, size.join(' x '));
+  }
+});

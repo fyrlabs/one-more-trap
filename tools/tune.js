@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const game = require('../test/load.js');
-const { trapsOf, pairsOf, changedTraps } = require('../test/measure.js');
+const { trapsOf, pairsOf } = require('../test/measure.js');
 const { PLAYERS, playRounds } = require('../test/sim.js');
 
 const ROUNDS = 12,
@@ -113,13 +113,7 @@ async function main(chosen) {
     KEPT,
     JSON.stringify({ ...last, ...Object.fromEntries(names.map((look, i) => [look, results[i]])) })
   );
-  const changed = changedTraps();
-  if (!changed.length) return console.log('\nEvery trap plays as it does in links that people have sent.');
-  console.log(
-    '\nThese traps now play differently than in links that people have sent. For one that is live, change it back.'
-  );
-  console.log('For one that is not, put its new number in RECORD in test/measure.js.\n');
-  for (const [id, number] of changed) console.log(`  ${id}: ${number}`);
+  console.log('\nWhen every number is as you want it: npm run record, then npm test.');
 }
 
 if (process.argv[2] === '--measure') console.log(JSON.stringify(measure(process.argv[3])));

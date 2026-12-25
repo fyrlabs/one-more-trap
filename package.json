@@ -16,7 +16,9 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node test/check.js && node test/page.js && node test/fair.js",
+    "test": "node --test test/feedback.js test/floors.js test/always.js test/made-up.js test/check.js test/fair.js test/page.js",
+    "test:long": "LONG=1 npm test",
+    "record": "node test/measure.js --write",
     "pictures": "node tools/pictures.js && node tools/readme.js"
   },
   "devDependencies": {

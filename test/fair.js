@@ -6,8 +6,8 @@ const assert = require('assert'),
 const { rules, looks, fairness, kitchens } = require('./load.js');
 const { randomFrom } = require('./stage.js');
 
-const seconds = +process.argv[2] || 8,
-  random = randomFrom(+process.argv[3] || 7);
+const seconds = +process.argv[2] || (process.env.LONG ? 90 : 8),
+  random = randomFrom(+process.argv[3] || +process.env.SEED || 7);
 const RUNS = 60, // for each floor
   TOO_HARD = 0.55; // the game aims for 0.8, and 60 runs can miss that by a good deal
 

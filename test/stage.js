@@ -1,6 +1,7 @@
 // Runs the real game on an off-screen canvas, for the tests and for the pictures.
 const { createCanvas, GlobalFonts } = require('@napi-rs/canvas');
-const { fairness, rules, makeGame } = require('./load.js');
+const current = require('./load.js');
+
 const { randomFrom } = require('./random.js');
 
 GlobalFonts.registerFromPath(
@@ -12,17 +13,26 @@ for (const weight of [500, 700])
 
 const random = randomFrom(11);
 
-// saved: what an earlier visit left behind. Pass the same object again to come back.
+// saved: what an earlier visit left behind. Pass the same object again to come back. version: another copy of the game.
 function stage(
   width,
   height,
-  { hash = '', ratio = 1, saved = {}, date = new Date(2026, 11, 24), mouse = false, calm = false, say = () => {} } = {}
+  {
+    hash = '',
+    ratio = 1,
+    saved = {},
+    date = new Date(2026, 11, 24),
+    mouse = false,
+    calm = false,
+    say = () => {},
+    version = current
+  } = {}
 ) {
   const canvas = createCanvas(width * ratio, height * ratio),
     ctx = canvas.getContext('2d'),
     visited = [],
     buzzes = [];
-  const game = makeGame({
+  const game = version.makeGame({
     ctx,
     name: 'One More Trap',
     hash,
@@ -60,7 +70,7 @@ function stage(
 }
 
 // A player that knows the way. Call the answer once before every tick. slips: the chance to press far too late.
-function autoplay({ game, state }, slips = 0) {
+function autoplay({ game, state }, slips = 0, { fairness, rules } = current) {
   let plan = null, // for the shelf the egg runs on now
     holdLeft = 0;
   return () => {
