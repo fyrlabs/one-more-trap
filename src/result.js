@@ -84,7 +84,7 @@
         lines = linesOf(card.line, 326, 15.5).length,
         rows = Math.ceil((card.buttons.length - 1) / 2),
         height = 62 + lines * LINE + (card.trap ? PICTURE_ROW : 0) + MAIN_BUTTON + rows * BUTTON,
-        slide = state.calm ? 0 : 1 - easeOut(modeAge() / SLIDE_IN),
+        slide = game.isCalm() ? 0 : 1 - easeOut(modeAge() / SLIDE_IN),
         top = view.height - height - 10 + slide * (height + 10);
       box(10, top, 370, height, 20, CREAM);
       title(card.title, MIDDLE, top + 31, 24);

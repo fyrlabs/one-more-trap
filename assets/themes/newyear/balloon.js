@@ -16,7 +16,7 @@
   ];
   const STRING = '#fff3dc';
 
-  Trap.newYearBalloon = ({ ctx, fill, line, box, dot, oval, at }, { clock, isCalm }) => {
+  Trap.newYearBalloon = ({ ctx, fill, line, box, dot, oval, at }, { clock }) => {
     const balloonOf = which => BALLOONS[(which ?? 0) % BALLOONS.length];
 
     function legs(walk, airborne) {
@@ -36,7 +36,7 @@
 
     // Trails behind it.
     function string(walk) {
-      const wave = isCalm() ? 0 : Math.sin(walk * 0.5) * 2;
+      const wave = Math.sin(walk * 0.5) * 2;
       ctx.beginPath();
       ctx.moveTo(-1, -3.5);
       ctx.quadraticCurveTo(-7, 0.5 + wave, -11, -4);
@@ -203,7 +203,7 @@
       box(x, ribbonY + 3, width, 7, 3.5, 'rgba(62,42,120,.22)');
       for (let i = 0; i < total; i++) {
         const placeX = x + 27 + i * APART,
-          bob = isCalm() ? 0 : Math.sin(clock() * 1.6 + i * 1.3) * 1.2;
+          bob = Math.sin(clock() * 1.6 + i * 1.3) * 1.2;
         if (i < broken) popped({ x: placeX, y: ribbonY, size: 7, since: -9, seed: i, which: i });
         else if (i !== running) {
           ctx.beginPath();

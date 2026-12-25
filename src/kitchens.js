@@ -119,7 +119,7 @@
     const kitchen = [],
       { kinds } = LOOKS[look],
       { spot, passable } = fairness.of(look),
-      later = new Set([KIND.cleaver, KIND.icicle, KIND.lights]);
+      later = new Set([KIND.icicle, KIND.chopper, KIND.lights]);
     const suits = kind => {
       const soft = SOFT.has(kind);
       if (countOf(kitchen, kind) > 1) return false;

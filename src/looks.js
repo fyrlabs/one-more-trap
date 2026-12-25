@@ -11,8 +11,8 @@
     kitchen: {
       letter: 'k',
       body: 'egg',
-      kinds: kinds('forks burner cleaver toaster pin butter syrup pepper grater mouse thrower lights'),
-      retired: kinds('spatula')
+      kinds: kinds('forks burner chopper toaster pin butter syrup pepper grater mouse thrower lights'),
+      retired: kinds('cleaver spatula')
     },
     christmas: {
       letter: 'c',
@@ -23,7 +23,7 @@
     newyear: {
       letter: 'n',
       body: 'balloon',
-      kinds: kinds('forks burner dance cleaver toaster pin syrup helium rocket mouse blower lights'),
+      kinds: kinds('forks burner dance chopper toaster pin syrup helium rocket mouse blower lights'),
       retired: []
     }
   };

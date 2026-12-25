@@ -3,7 +3,7 @@
 // The twelve traps of the snowy house. Each does what the thing itself would do: see src/looks.js for which rule that is,
 // and src/rules.js for the rule. What a player sees has to be what the gift hits, so keep to those sizes.
 (function (Trap) {
-  const { TAU, clamp, lerp, swing, wobble, closeness } = Trap.math;
+  const { TAU, clamp, swing, wobble, closeness } = Trap.math;
   const { snowballSize, TRAIN_ROOF } = Trap.rules;
   const { INK, CREAM, STEEL, STEEL_DARK, YOLK, RED, PINE, WOOD, WHITE } = Trap.colors;
 
@@ -17,12 +17,12 @@
     PINE_LIGHT = '#35b57c',
     BULBS = [YOLK, '#ff9db4', '#74b9f0', '#7fe0a8'];
 
-  Trap.christmasTraps = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at }, isCalm) => {
+  Trap.christmasTraps = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at }) => {
     // Three prickly leaves and berries. Low: a short hop clears them.
     // The leaves spread their prickles at a gift that comes near.
     function holly({ now, gap, sinceHit }) {
       const near = Math.max(closeness(gap, 40), sinceHit < 0.6 ? 1 : 0),
-        sway = isCalm() ? 0 : Math.sin(now * 2.4) * 0.03;
+        sway = Math.sin(now * 2.4) * 0.03;
       ctx.rotate(wobble(sinceHit) * 0.14);
       for (const [turn, length, color] of [
         [-0.95, 15, PINE],
@@ -74,7 +74,7 @@
     // They leap up at a gift that passes.
     function fireplace({ now, gap, sinceHit }) {
       const near = Math.max(closeness(gap, 46), sinceHit < 1 ? 1 - sinceHit : 0),
-        time = isCalm() && !near ? 0 : now;
+        time = now;
       for (let i = 0; i < 6; i++) {
         const x = -17.5 + i * 7,
           height = (6 + Math.sin(time * 8 + i * 2.1) * 1.8 + (i % 2) * 2) * (1 + near * 0.9);
@@ -101,38 +101,9 @@
       for (const side of [-1, 1]) box(side * 21.5 - 2, -9, 4, 10, 1.5, COAL);
     }
 
-    // The long one comes loose just before a gift gets there, and stays stuck in the shelf. The others keep hanging, so only
-    // a small hop fits between them. A crack in the shelf shows where it lands.
-    function icicles({ now, gap, sinceFired, hasFired, sinceHit }) {
-      const LONG = 30,
-        fall = hasFired ? clamp(sinceFired / 0.13, 0, 1) : 0,
-        near = hasFired ? 0 : closeness(gap, 90),
-        shake = Math.sin(now * 46) * near * 1.1;
-      const icicle = (x, top, length, width, isBroken) => {
-        const shape = () => {
-          ctx.beginPath();
-          ctx.moveTo(x - width / 2, top);
-          if (isBroken)
-            for (const [across, up] of [
-              [-0.25, -3.5],
-              [0, 1.5],
-              [0.28, -2]
-            ])
-              ctx.lineTo(x + across * width, top + up);
-          ctx.lineTo(x + width / 2, top);
-          ctx.lineTo(x + 0.6, top + length);
-          ctx.lineTo(x - 0.6, top + length);
-          ctx.closePath();
-        };
-        ctx.lineJoin = 'round';
-        shape();
-        line(INK, 2.6);
-        fill(ICE);
-        ctx.beginPath();
-        ctx.moveTo(x - width * 0.2, top + 3);
-        ctx.lineTo(x - 0.3, top + length * 0.72);
-        line(WHITE, 1.5);
-      };
+    // Falls, breaks into a small heap that melts, and a new one grows. A crack in the shelf shows where it lands.
+    function icicle({ now, fall, sinceHit }) {
+      const { bottom, top, since } = fall;
       ctx.beginPath();
       ctx.moveTo(-8, 0.4);
       for (const [x, y] of [
@@ -145,46 +116,73 @@
         ctx.lineTo(x, y);
       ctx.lineCap = 'round';
       line(ICE_LIGHT, 1.8);
-      if (hasFired) {
-        ctx.save();
+      if (bottom > 0 && top - bottom > 1.5) {
+        const long = top - bottom,
+          half = 1 + (long / 30) * 4.6,
+          shake = since > 62 ? Math.sin(now * 50) * 0.7 : 0,
+          shape = () => {
+            ctx.beginPath();
+            ctx.moveTo(shake - half, -top);
+            ctx.lineTo(shake + half, -top);
+            ctx.lineTo(shake + 0.6, -bottom);
+            ctx.lineTo(shake - 0.6, -bottom);
+            ctx.closePath();
+          };
+        ctx.lineJoin = 'round';
+        shape();
+        line(INK, 2.6);
+        fill(ICE);
         ctx.beginPath();
-        ctx.rect(-30, -96, 60, 97);
-        ctx.clip();
-        const lands = -14;
-        at(0, 0, () => {
-          ctx.rotate(wobble(sinceHit) * 0.12 + (fall === 1 ? wobble(sinceFired - 0.13, 0.4) * 0.1 : 0));
-          icicle(0, lerp(-93, lands, fall * fall), LONG, 9.5, true);
-        });
+        ctx.moveTo(shake - half * 0.4, -top + 3);
+        ctx.lineTo(shake - 0.3, -bottom - long * 0.3);
+        line(WHITE, 1.5);
+      }
+      if (bottom === 0 && top > 0) {
+        // Splinters that stand and lie in a heap as high as the part that counts.
+        ctx.save();
+        ctx.scale(1, top / 14);
+        for (const [x, tall, lean] of [
+          [-9, 7, -0.5],
+          [9, 8, 0.5],
+          [-4, 12, -0.2],
+          [4.5, 11, 0.24],
+          [0, 14, 0.04]
+        ])
+          at(x, 0, () => {
+            ctx.rotate(lean + wobble(sinceHit) * 0.1);
+            ctx.beginPath();
+            ctx.moveTo(-3.6, 1);
+            ctx.lineTo(-1.6, -tall);
+            ctx.lineTo(1.4, -tall * 0.72);
+            ctx.lineTo(3.6, 1);
+            ctx.closePath();
+            ctx.lineJoin = 'round';
+            line(INK, 2.2);
+            fill(ICE);
+          });
         ctx.restore();
-        const burst = clamp((sinceFired - 0.13) / 0.35, 0, 1);
-        if (fall === 1 && burst < 1) {
-          ctx.globalAlpha = 1 - burst;
-          for (let i = 0; i < 6; i++)
-            dot((i - 2.5) * (4 + burst * 5), -2 - Math.sin(burst * Math.PI) * (5 + (i % 3) * 3), 1.6, WHITE);
-          ctx.globalAlpha = 1;
-        }
-      } else icicle(shake, -93, LONG, 8.5);
-      at(0, -94, () => {
-        ctx.rotate((isCalm() ? 0 : Math.sin(now * 2.2) * 0.012) + wobble(sinceHit) * 0.1);
-        for (const [x, length, width] of [
-          [-10, 11.5, 6],
-          [10, 12.5, 6]
-        ])
-          icicle(x, 2, length, width);
-        box(-16, -3, 32, 8, 4, WHITE);
-        for (const [x, radius] of [
-          [-11, 4],
-          [0, 4],
-          [11, 4]
-        ])
-          dot(x, 3.5, radius, WHITE);
-      });
+        const burst = clamp(since / 20, 0, 1);
+        ctx.globalAlpha = 1 - burst;
+        for (let i = 0; i < 8; i++)
+          at((i - 3.5) * (3.4 + burst * 5), -4 - Math.sin(burst * Math.PI * 0.9) * (9 + ((i * 5) % 4) * 4), () => {
+            ctx.rotate(i + burst * 6);
+            box(-1.6, -1, 3.2, 2, 0.4, WHITE);
+          });
+        ctx.globalAlpha = 1;
+      }
+      box(-14, -97, 28, 8, 4, WHITE);
+      for (const [x, radius] of [
+        [-9, 4],
+        [0, 3.4],
+        [9, 4]
+      ])
+        dot(x, -90.5, radius, WHITE);
     }
 
     // A jack-in-the-box. Its lid is ajar until something lands on it.
     function popUpToy({ now, sinceFired }) {
       const pop = swing(sinceFired, 0.7) * 24,
-        wobble = isCalm() ? 0 : Math.sin(now * 6) * 0.4,
+        wobble = Math.sin(now * 6) * 0.4,
         head = -11 - pop + wobble;
       ctx.beginPath();
       ctx.moveTo(0, -5);
@@ -231,7 +229,7 @@
           dot(facing * (size + age * 20), -2 - Math.sin(age * Math.PI) * 7, 2.6 - age, WHITE);
         }
       ctx.globalAlpha = 1;
-      const lean = frames || isCalm() ? 0 : Math.sin(now * 2.2) * 0.12;
+      const lean = frames ? 0 : Math.sin(now * 2.2) * 0.12;
       at(0, -size, () => {
         dot(0, 0, size + 1.5, INK);
         dot(0, 0, size, WHITE);
@@ -277,7 +275,7 @@
       ctx.clip();
       ctx.fillStyle = ICE_LIGHT;
       ctx.fillRect(-20, -4, 40, 1.6);
-      const glint = isCalm() ? 6 : ((now * 30) % 60) - 10;
+      const glint = ((now * 30) % 60) - 10;
       for (const x of [glint - 20, glint - 14]) {
         ctx.beginPath();
         ctx.moveTo(x, 1);
@@ -309,18 +307,18 @@
 
     // Round, thick and pink, with half a lollipop melting in it.
     // Pulls threads from a gift that wades through it.
-    function stickyCandy({ now, gap, height, facing }) {
+    function stickyCandy({ now, gap, height, facing, tug }) {
       if (Math.abs(gap) < 36 && height < 14)
         for (const root of [-7, -1, 6]) {
           const feet = gap * facing,
             thin = clamp((36 - Math.abs(gap)) / 14, 0, 1);
           ctx.beginPath();
           ctx.moveTo(clamp(feet + root * 2.2, -19, 19), -2);
-          ctx.quadraticCurveTo(feet + root * 1.6, -3, feet + root * 0.6, -4 - height);
+          ctx.quadraticCurveTo(feet + root * 1.6, -3, feet + root * 0.6, -4 - height - tug * 7);
           ctx.lineCap = 'round';
-          line(CANDY_LIGHT, 3 * thin);
+          line(CANDY_LIGHT, (3 + tug * 1.6) * thin);
         }
-      const breath = isCalm() ? 0 : Math.sin(now * 2) * 0.8;
+      const breath = Math.sin(now * 2) * 0.8;
       at(-3, -6, () => {
         ctx.rotate(0.5);
         box(-1, -5, 2, 8, 1, CREAM);
@@ -352,7 +350,7 @@
     function snowGlobe({ now, sinceFired, gap, facing }) {
       const inside = Math.abs(gap) < 40 ? 1 : 0,
         gust = Math.max(inside, 1 - clamp(sinceFired / 1.2, 0, 1)),
-        time = isCalm() && !gust ? 0 : now,
+        time = now,
         AREA = 40;
       for (let i = 0; i < 16 + gust * 16; i++) {
         const along = (i * 0.618034 + time * (0.35 + gust * 1.1)) % 1,
@@ -403,9 +401,7 @@
         chomp =
           near > 0
             ? Math.abs(Math.sin(now * 13)) * 3.2 * Math.min(1, near * 2)
-            : isCalm()
-              ? 0
-              : Math.max(0, Math.sin(now * 1.6) - 0.9) * 18;
+            : Math.max(0, Math.sin(now * 1.6) - 0.9) * 18;
       ctx.rotate(wobble(sinceHit) * 0.12);
       // Boots, legs and coat.
       for (const x of [-4.4, 4.4]) {
@@ -457,7 +453,7 @@
         rides = Math.abs(gap) < 19 && height === TRAIN_ROOF,
         behind = (gap < 0 && gap > -48 && !rides) || sinceHit < 0.6;
       ctx.scale(facing, 1);
-      for (let i = 0; (!isCalm() || isGoing) && i < 4; i++) {
+      for (let i = 0; i < 4; i++) {
         const age = (now * 1.1 + i / 4) % 1;
         ctx.globalAlpha = 0.7 * (1 - age);
         dot(17.5 - age * (isGoing ? 24 : 5), -19 - age * 12, 1.6 + age * (rides ? 3.4 : 2.2), WHITE);
@@ -549,7 +545,7 @@
         [-11, -72],
         [-5, -63]
       ].entries()) {
-        const glow = off ? 0 : isCalm() ? 1 : 0.7 + 0.3 * Math.sin(now * 4 + i * 2);
+        const glow = off ? 0 : 0.7 + 0.3 * Math.sin(now * 4 + i * 2);
         ctx.globalAlpha = 0.3 * glow;
         dot(x, y, 6, BULBS[i]);
         ctx.globalAlpha = 1;
@@ -574,7 +570,7 @@
     return {
       forks: holly,
       burner: fireplace,
-      icicle: icicles,
+      icicle,
       toaster: popUpToy,
       snowball,
       butter: ice,

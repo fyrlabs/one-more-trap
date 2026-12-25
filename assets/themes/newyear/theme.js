@@ -6,8 +6,8 @@
   const { YOLK, WHITE } = Trap.colors;
 
   Trap.themes.newyear = (brush, { clock, isCalm }) => {
-    const balloonArt = Trap.newYearBalloon(brush, { clock, isCalm }),
-      { host, guest } = Trap.newYearPeople(brush, { clock, isCalm }, balloonArt),
+    const balloonArt = Trap.newYearBalloon(brush, { clock }),
+      { host, guest } = Trap.newYearPeople(brush, { clock }, balloonArt),
       { SKY, WALLS, wall, backdrop, bulbs } = Trap.newYearRoom(brush, { clock, isCalm });
 
     return {
@@ -22,7 +22,7 @@
         shadow: 'rgba(62,42,120,.28)',
         buttonShadow: 'rgba(62,42,120,.35)'
       },
-      traps: Trap.newYearTraps(brush, isCalm),
+      traps: Trap.newYearTraps(brush),
 
       backdrop,
       wall,

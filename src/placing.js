@@ -15,8 +15,7 @@
 
     // The next offer is worked out ahead, a little in every frame, so that it is there after the win and the page never
     // stalls. `nextOffer` is {code: the kitchen it is for, work, answer}.
-    let nextOffer = null,
-      hasToldCalm = false; // once is enough
+    let nextOffer = null;
     const isFull = () => state.kitchen.length >= PLACES;
 
     function lookAhead() {
@@ -60,9 +59,7 @@
         const { name, does } = game.wordsFor(kind);
         return `${i + 1}: ${name}. ${does}.`;
       });
-      const note = state.calm && !hasToldCalm ? ' ' + game.CALM_NOTE : '';
-      hasToldCalm = state.calm;
-      env.say('Pick a trap. ' + list.join(' ') + note);
+      env.say('Pick a trap. ' + list.join(' '));
     }
 
     function choose(i) {
@@ -79,7 +76,7 @@
       const trap = { floor: spot.floor, slot: spot.slot, kind: state.offered[state.chosen] };
       state.kitchen.push(trap);
       state.placed = trap;
-      state.shake = state.calm ? 0 : 0.5;
+      state.shake = game.isCalm() ? 0 : 0.5;
       game.learn('used', trap.kind);
       game.saveDaily();
       game.sounds.place();

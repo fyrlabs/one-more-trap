@@ -150,7 +150,7 @@
     }
 
     function drawTrapPicture(kind, x, y) {
-      const hangs = ['cleaver', 'icicle'].includes(TRAPS[kind]),
+      const hangs = ['icicle', 'chopper'].includes(TRAPS[kind]),
         isTall = TRAPS[kind] === 'lights';
       ctx.save();
       roundRect(x, y, 48, 48, 7);

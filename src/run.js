@@ -22,7 +22,7 @@
   // Modes in which the next offer is worked out.
   const LOOK_AHEAD = new Set(['run', 'dead', 'won', 'back']);
   // How an egg is squashed or stretched when something happens to it. It springs back by itself.
-  const SQUASH = { drop: -0.32, thud: -0.28, launch: 0.26, stiffness: 420, damping: 22 };
+  const SQUASH = { drop: -0.32, thud: -0.28, launch: 0.26, strain: 0.2, stiffness: 420, damping: 22 };
 
   Trap.parts.run = game => {
     const { env, random, view, state, setMode, modeAge } = game;
@@ -139,6 +139,10 @@
         puff();
       } else if (LAUNCHES.has(type)) state.squash = SQUASH.launch;
       if (type === 'flip') state.spinFrames = 1;
+      if (type === 'strain') {
+        state.tuggedAt = state.time;
+        state.squash = SQUASH.strain;
+      }
       if (trap) state.firedAt[game.placeOf(trap)] = state.time;
     }
 
@@ -158,7 +162,7 @@
       state.killer = killer;
       state.eggs--;
       state.log[state.log.length - 1]++;
-      state.shake = state.calm ? 0 : 1;
+      state.shake = game.isCalm() ? 0 : 1;
       state.freeze = FREEZE_ON_BREAK;
       state.brokenSince = state.time;
       game.saveDaily();
@@ -202,7 +206,7 @@
         env.store.set('best', state.best);
       }
       game.sounds.win();
-      state.partyDue = !state.calm;
+      state.partyDue = !game.isCalm();
       env.say(game.count(state.beaten, 'trap') + ' beaten.');
       setMode('won');
     }
@@ -227,7 +231,7 @@
 
     // Dust where an egg lands.
     function puff() {
-      if (state.calm) return;
+      if (game.isCalm()) return;
       const ground = view.shelfY(state.floor);
       for (let i = 0; i < 5; i++)
         state.bits.push({

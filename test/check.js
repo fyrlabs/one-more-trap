@@ -2,7 +2,8 @@
 const assert = require('assert'),
   test = require('node:test');
 const { rules, looks, fairness, kitchens, layout, config } = require('./load.js');
-const { stage, autoplay, random } = require('./stage.js');
+const { stage, autoplay, random, randomFrom } = require('./stage.js');
+const { getsThrough, pairsOf } = require('./pairs.js');
 
 const PHONE = [390, 760],
   SHORT = [390, 722]; // no spare height, so everything is at its usual place
@@ -76,7 +77,7 @@ test('every kitchen the game lets a player build can be cleared, and fits in a l
 });
 
 test('a damaged link is refused', () => {
-  for (const bad of ['', 'a', 'zz', 'aaaa', 'av', '<b>', 'a'.repeat(200), undefined])
+  for (const bad of ['', 'a', 'zz', 'aaaa', 'aw', '<b>', 'a'.repeat(200), undefined])
     assert.strictEqual(kitchens.decode(bad), null, String(bad));
   const { state } = stage(...PHONE, { hash: '#h-zzzz' });
   assert.strictEqual(state.kind, 'free');
@@ -168,17 +169,7 @@ test("today's kitchen: the same for everyone, saved, once a day, with a streak",
 
 // Where things are on a SHORT screen.
 const GEAR = [346, 38],
-  SETTINGS = [
-    'Sound',
-    'Volume',
-    'Vibration',
-    'Less motion',
-    'Holiday look',
-    'Restart',
-    'How to play',
-    'About',
-    'Terms'
-  ];
+  SETTINGS = ['Sound', 'Volume', 'Vibration', 'Holiday look', 'Restart', 'How to play', 'About', 'Terms'];
 SETTINGS.push('Feedback', 'Contribute');
 const settingAt = name => {
   const row = SETTINGS.indexOf(name);
@@ -248,7 +239,6 @@ test('settings work by touch', () => {
   for (const [name, key] of [
     ['Sound', 'muted'],
     ['Vibration', 'vibration'],
-    ['Less motion', 'calm'],
     ['Holiday look', 'look']
   ]) {
     const before = state[key];
@@ -257,7 +247,7 @@ test('settings work by touch', () => {
     tapSetting(name);
     assert.strictEqual(state[key], before, name);
   }
-  tap(60, 60); // a miss inside the panel leaves it open
+  tap(60, 90); // a miss inside the panel leaves it open
   assert.strictEqual(state.panel, 'settings');
 
   // Volume follows the finger, and turning it up brings the sound back.
@@ -475,8 +465,8 @@ test("working an offer out in small steps changes nothing, so today's is the sam
 
 test('every card in the panel moves, in every look and also with less motion', () => {
   for (const date of [SUMMER, CHRISTMAS, NEW_YEAR])
-    for (const calm of ['0', '1']) {
-      const played = stage(...PHONE, { date, saved: { calm } }),
+    for (const calm of [false, true]) {
+      const played = stage(...PHONE, { date, calm }),
         { game, state, canvas } = played,
         { kinds } = LOOKS[game.lookName()],
         ctx = canvas.getContext('2d');
@@ -492,17 +482,17 @@ test('every card in the panel moves, in every look and also with less motion', (
     }
 });
 
-test('with less motion on, the panel says where to change it', () => {
-  for (const calm of ['0', '1']) {
-    const said = [],
-      played = stage(...SHORT, { saved: { calm }, say: words => said.push(words) });
+test('less motion is up to the device, and stops only the shake, the confetti and what drifts behind', () => {
+  const saved = { calm: '1' }; // from the switch there once was
+  assert(!stage(...PHONE, { saved }).game.isCalm());
+  const { game } = stage(...PHONE, { calm: true });
+  assert(game.isCalm());
+  assert(game.settingsRows().every(({ name }) => !/motion/i.test(name)));
+  for (const calm of [false, true]) {
+    const played = stage(...SHORT, { calm });
     start(played);
-    playUntil(played, 'pick', autoplay(played));
-    const isTold = words => /Less motion is on/.test(words);
-    assert.strictEqual(isTold(played.wordsOnScreen()), calm === '1');
-    assert.strictEqual(isTold(said.at(-1)), calm === '1');
-    played.game.showOffer();
-    assert(!isTold(said.at(-1)), 'once is enough');
+    playUntil(played, 'dead');
+    assert.strictEqual(played.state.shake > 0, !calm);
   }
 });
 
@@ -530,10 +520,9 @@ function meet(name, look, { from = -Infinity, hold = 0, slot = 2 } = {}) {
 test('the holiday traps do what they look like', () => {
   const TAP = { from: 32, hold: 5 },
     LONG = { from: 50, hold: 30 };
-  // An icicle drops in front of a gift: a small hop fits under the others, a high one doesn't.
-  assert(!meet('icicle', 'christmas').ok && meet('icicle', 'christmas').types.includes('drop'));
+  // An icicle falls and breaks, and a small hop clears the heap.
+  assert(!meet('icicle', 'christmas').ok && meet('icicle', 'christmas').types.includes('smash'));
   assert(meet('icicle', 'christmas', TAP).ok);
-  assert(!meet('icicle', 'christmas', { from: 40, hold: 30 }).ok);
   assert(rules.snowballSize(60) > rules.snowballSize(0) * 1.8);
   // Hops fall short in a snowstorm.
   assert(meet('storm', 'christmas', LONG).landed < meet('lights', 'christmas', LONG).landed - 25);
@@ -545,12 +534,68 @@ test('the holiday traps do what they look like', () => {
   const dance = meet('dance', 'newyear');
   assert(dance.ok && dance.types.filter(type => type === 'dance').length > 1);
   assert.strictEqual(meet('helium', 'newyear').highest, rules.CEILING - 25);
-  // The rocket flies over a balloon that stays down.
-  assert(meet('rocket', 'newyear').ok);
-  assert(!meet('rocket', 'newyear', { from: 78, hold: 9 }).ok);
+  // The rocket flies low, and a hop at the right moment clears it.
+  assert(!meet('rocket', 'newyear').ok);
+  assert(meet('rocket', 'newyear', { from: 90, hold: 9 }).ok);
   // The blower pushes back every time, until a long hop.
   assert(meet('blower', 'newyear').types.filter(type => type === 'push').length > 5);
   assert(meet('blower', 'newyear', { from: 50, hold: 30 }).ok);
+});
+
+test('every dangerous trap asks something of a player, wherever it can stand', () => {
+  for (const [look, { kinds, body }] of Object.entries(LOOKS))
+    for (const kind of kinds)
+      for (let slot = 0; slot < rules.SLOTS; slot++) {
+        const trap = { floor: 0, slot, kind };
+        if (fairness.of(look).spot([], kind, 0, slot) !== 'open') continue;
+        if (rules.ruleOf[kind].solid)
+          assert(
+            !getsThrough([trap], body),
+            `${look}: nobody has to hop over ${rules.TRAPS[kind]} in spot ${slot + 1}`
+          );
+        else assert(rules.SOFT.has(kind) || rules.TRAPS[kind] === 'lights');
+      }
+});
+
+test('traps change each other, for better and for worse, in every look', () => {
+  for (const look of Object.keys(LOOKS)) {
+    const { helps, hurts } = pairsOf(look);
+    assert(Object.keys(helps).length > 5, look);
+    assert(Object.keys(hurts).length > 0, look);
+    // What the player who asked for this found out: syrup in front of what falls from the ceiling.
+    assert(helps['syrup > chopper'] || helps['syrup > icicle'], look);
+  }
+  // No trap knows another one, so the same pair can help and three can undo it: butter makes up for what syrup lost.
+  const { syrup, butter, chopper } = rules.KIND,
+    floor = (...kinds) => kinds.flatMap((kind, slot) => (kind === null ? [] : { floor: 0, slot, kind }));
+  assert(!getsThrough(floor(null, null, null, chopper), 'egg'));
+  assert(getsThrough(floor(null, syrup, null, chopper), 'egg'));
+  assert(!getsThrough(floor(butter, syrup, null, chopper), 'egg'));
+});
+
+test('what falls from the ceiling is drawn where it is', () => {
+  const PAD = 150;
+  for (const date of [SUMMER, CHRISTMAS, NEW_YEAR]) {
+    const { game, canvas } = stage(200, 200, { date }),
+      ctx = canvas.getContext('2d');
+    for (const kind of LOOKS[game.lookName()].kinds.filter(kind => rules.FALLING.has(kind)))
+      for (let frames = 45; frames < 121; frames++) {
+        const fall = rules.solidAt(kind, 2, frames);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, 200, 200);
+        ctx.setTransform(1, 0, 0, 1, 100, PAD);
+        game.drawTrapAt(kind, { now: 3, fall, frames });
+        if (fall.bottom < 6 || fall.top - fall.bottom < 6) continue; // marks on the shelf, or too small to see
+        const { data } = ctx.getImageData(98, 0, 4, PAD - 4);
+        let lowest = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] > 200) lowest = Math.floor(i / 16);
+        const drawn = PAD - 1 - lowest;
+        assert(
+          Math.abs(drawn - fall.bottom) < 5,
+          `${rules.TRAPS[kind]}, frame ${frames}: ${drawn}, not ${fall.bottom}`
+        );
+      }
+  }
 });
 
 test('a trap that throws back does it every time, until the player hops over it', () => {
@@ -615,6 +660,26 @@ test('a link brings its look, on any day, and also when holiday looks are off', 
 });
 
 test('links from before looks had their own traps play as they did', () => {
+  // A long game of random floors and presses with the twelve traps of the first version, summed up in one number. It is
+  // the number that version gives.
+  const random = randomFrom(2026),
+    below = n => Math.floor(random() * n);
+  let sum = 0;
+  for (let floor = 0; floor < 4000; floor++) {
+    const traps = [0, 1, 2, 3, 4].filter(() => random() < 0.6).map(slot => ({ floor: 0, slot, kind: below(12) })),
+      egg = rules.newEgg();
+    let hold = 0,
+      result = 'run';
+    for (let i = 0; i < 400 && result === 'run'; i++) {
+      const pressed = random() < 0.03;
+      if (pressed) hold = 1 + below(34);
+      result = rules.step(egg, traps, { pressed, held: hold-- > 0 });
+      sum = (sum * 31 + Math.round(egg.distance * 1000) + Math.round(egg.height * 1000)) % 1000000007;
+    }
+    sum = (sum * 31 + (result.brokenBy ?? 7)) % 1000000007;
+  }
+  assert.strictEqual(sum, 634465635);
+
   // The old spatula flips once, then lets the egg pass.
   const { state } = stage(...PHONE, { hash: '#h-ckhanbra' });
   assert.deepStrictEqual(state.kitchen[0], { floor: 0, slot: 2, kind: rules.KIND.spatula });
@@ -633,16 +698,16 @@ test("today's kitchen has the look of the day for everyone", () => {
 test('the holiday switch changes the next game, never one in play', () => {
   const { game, state } = stage(...SHORT, { date: NEW_YEAR });
   game.pressKey('s');
-  game.pressKey('5');
+  game.pressKey('4');
   assert.strictEqual(state.look, '');
-  game.pressKey('5');
+  game.pressKey('4');
   assert.strictEqual(state.look, 'newyear');
   game.pressKey('Escape');
   game.pressKey(' ');
   game.pressKey('s');
-  game.pressKey('5');
+  game.pressKey('4');
   assert.strictEqual(state.look, 'newyear');
-  assert.match(game.settingsRows()[4].name, /next game/);
+  assert.match(game.settingsRows()[3].name, /next game/);
   game.newGame();
   assert.strictEqual(state.look, '');
 });
@@ -684,8 +749,8 @@ test('every theme has a drawing and words for every trap, and what they say fits
 
 test('every theme can show each trap at work, moving and still', () => {
   for (const date of [SUMMER, CHRISTMAS, NEW_YEAR])
-    for (const calm of ['0', '1']) {
-      const played = stage(...PHONE, { date, saved: { calm } }),
+    for (const calm of [false, true]) {
+      const played = stage(...PHONE, { date, calm }),
         { game, state } = played;
       start(played);
       playUntil(played, 'pick', autoplay(played));
@@ -698,8 +763,8 @@ test('every theme can show each trap at work, moving and still', () => {
 });
 
 test('at New Year a win brings fireworks, and with less motion they stand still', () => {
-  for (const calm of ['0', '1']) {
-    const played = stage(...PHONE, { date: NEW_YEAR, saved: { calm } }),
+  for (const calm of [false, true]) {
+    const played = stage(...PHONE, { date: NEW_YEAR, calm }),
       { game, state, canvas } = played,
       // The sky above the tower on the right, as numbers.
       sky = () => canvas.getContext('2d').getImageData(290, 0, 100, 100).data.join();
@@ -717,13 +782,13 @@ test('at New Year a win brings fireworks, and with less motion they stand still'
 test('settings are remembered, and the holiday switch shows only when there is a holiday look', () => {
   const saved = {},
     first = stage(...SHORT, { saved });
-  for (const key of ['s', '4', '5', 'Escape']) first.game.pressKey(key);
+  for (const key of ['s', '1', '4', 'Escape']) first.game.pressKey(key);
   const { state } = stage(...SHORT, { saved });
-  assert.strictEqual(state.calm, true);
+  assert.strictEqual(state.muted, true);
   assert.strictEqual(state.look, '');
 
   const summer = stage(...SHORT, { date: SUMMER });
-  for (const key of ['s', '0']) summer.game.pressKey(key); // one row fewer, so the tenth is now a link
+  for (const key of ['s', '9']) summer.game.pressKey(key); // one row fewer, so the ninth is now a link
   assert.strictEqual(summer.visited.length, 1);
 });
 
@@ -734,9 +799,9 @@ test("restart asks twice, resets a friend's kitchen, and isn't there for today's
   playUntil(played, 'pick', autoplay(played));
   placeOne(played);
   game.pressKey('s');
-  game.pressKey('6');
+  game.pressKey('5');
   assert.strictEqual(state.kitchen.length, 5);
-  game.pressKey('6');
+  game.pressKey('5');
   assert.strictEqual(codeOf(played), 'cahanbdc');
   assert.deepStrictEqual(
     [state.mode, state.panel, state.eggs, state.kind, state.challenge.passes],
@@ -747,7 +812,7 @@ test("restart asks twice, resets a friend's kitchen, and isn't there for today's
   start(daily);
   playUntil(daily, 'dead');
   const { eggs } = daily.state;
-  for (const key of ['s', '6', '6', 'Escape']) daily.game.pressKey(key); // the sixth row is How to play there
+  for (const key of ['s', '5', '5', 'Escape']) daily.game.pressKey(key); // the fifth row is How to play there
   assert.strictEqual(daily.state.eggs, eggs);
   assert.strictEqual(daily.state.kind, 'daily');
 });
@@ -788,7 +853,7 @@ test('hints name what the player has in hand', () => {
     wait(played, 60);
     reads(mouse ? /Click a spot/ : /Tap a spot/);
     game.pressKey('s');
-    game.pressKey('5');
+    game.pressKey('4');
     reads(mouse ? /Click again to start over/ : /Tap again to start over/);
   }
 });

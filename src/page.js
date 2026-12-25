@@ -9,7 +9,8 @@
   const canvas = byId('game'),
     sharePanel = byId('share'),
     spoken = byId('say');
-  const isTouchFirst = matchMedia('(pointer: coarse)').matches;
+  const isTouchFirst = matchMedia('(pointer: coarse)').matches,
+    lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   // A browser may refuse to keep anything. The game then plays on without saves.
   const SAVED = 'one-more-trap-';
@@ -96,7 +97,7 @@
     buzz: navigator.vibrate && isTouchFirst ? ms => navigator.vibrate(ms) : null,
     now: () => performance.now(),
     audio: () => new (window.AudioContext || window.webkitAudioContext)(),
-    calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    calm: () => lessMotion.matches,
     touch: isTouchFirst
   });
   Trap.game = game;

@@ -14,8 +14,8 @@
     MOUTH = '#8c2a35',
     BLUSH = 'rgba(226,96,80,.45)';
 
-  // giftArt: what gift.js makes. isCalm(): true for players who asked for less motion.
-  Trap.christmasPeople = ({ ctx, fill, line, roundRect, box, dot, oval, at }, { clock, isCalm }, giftArt) => {
+  // giftArt: what gift.js makes.
+  Trap.christmasPeople = ({ ctx, fill, line, roundRect, box, dot, oval, at }, { clock }, giftArt) => {
     function curve(x, y, width, bend, thickness) {
       ctx.beginPath();
       ctx.moveTo(x - width / 2, y);
@@ -137,7 +137,7 @@
     // (x, y) is the top of the board, where the chimney is. Santa holds the next gift over it.
     function santa(x, y, mood) {
       const { sinceLaunch, sinceWin, sinceBreak, isRunning, left, which } = mood,
-        hop = sinceWin < 1 && !isCalm() ? Math.abs(Math.sin(sinceWin * 13)) * 3 * (1 - sinceWin) : 0,
+        hop = sinceWin < 1 ? Math.abs(Math.sin(sinceWin * 13)) * 3 * (1 - sinceWin) : 0,
         hasGift = !isRunning && left > 0 && sinceWin > 1.1 && sinceBreak > 0.25,
         reach = isRunning ? clamp(1 - (sinceLaunch - 0.15) / 0.3, 0, 1) : hasGift ? 1 : 0,
         lift = hasGift ? 1 - easeOutBack((Math.min(sinceBreak - 0.25, sinceWin - 1.1) || 0) / 0.25) : 0;
@@ -184,7 +184,7 @@
         [-13, -16],
         [13, -14]
       ].entries()) {
-        ctx.globalAlpha = isCalm() ? 1 : 0.7 + 0.3 * Math.sin(clock() * 2.4 + i * 1.7);
+        ctx.globalAlpha = 0.7 + 0.3 * Math.sin(clock() * 2.4 + i * 1.7);
         dot(lightX, lightY, 2.1, lights[i % lights.length]);
       }
       ctx.globalAlpha = 1;
@@ -248,8 +248,8 @@
       const { sinceWin, sinceBreak, near, left } = mood,
         isGlad = sinceWin < 1.6,
         isSorry = sinceBreak < 0.8,
-        hop = sinceWin < 1.1 && !isCalm() ? Math.abs(Math.sin(sinceWin * 11)) * 5 * (1.1 - sinceWin) : 0,
-        breath = isCalm() ? 0 : Math.sin(clock() * 2.1) * 0.5;
+        hop = sinceWin < 1.1 ? Math.abs(Math.sin(sinceWin * 11)) * 5 * (1.1 - sinceWin) : 0,
+        breath = Math.sin(clock() * 2.1) * 0.5;
       at(x, y, () => {
         at(-3, 0, bigTree);
         if (drawCaught) at(19, 0, () => openGift(mood, drawCaught));

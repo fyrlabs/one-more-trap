@@ -21,7 +21,6 @@
         { type: 'switch', name: 'Sound', isOn: !state.muted, press: game.toggleMute },
         { type: 'slider', name: 'Volume' },
         env.buzz && { type: 'switch', name: 'Vibration', isOn: state.vibration, press: toggleVibration },
-        { type: 'switch', name: 'Less motion', isOn: state.calm, press: toggleCalm },
         state.season && { type: 'switch', name: holidayLabel(), isOn: game.wantsHoliday(), press: game.toggleHoliday },
         // Today's kitchen can't be started over: it is one carton a day.
         state.kind !== 'daily' && { type: 'action', name: restartLabel(), press: game.restart },
@@ -43,10 +42,6 @@
       state.vibration = !state.vibration;
       saveSwitch('buzz', state.vibration);
       game.buzz();
-    }
-    function toggleCalm() {
-      state.calm = !state.calm;
-      saveSwitch('calm', state.calm);
     }
 
     function pressRow(i) {

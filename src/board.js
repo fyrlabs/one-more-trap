@@ -1,10 +1,10 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // Draws the board: the kitchen's shelves, the traps and the eggs in motion.
 (function (Trap) {
-  const { FLOORS, SHELF, EDGE, START, CEILING, TRAPS, MOVING, slotAt, trapAt } = Trap.rules;
+  const { FLOORS, SHELF, EDGE, START, CEILING, TRAPS, MOVING, FALLING, slotAt, trapAt, solidAt } = Trap.rules;
   const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
   const { BOARD_LEFT, FLOOR_HEIGHT } = Trap.layout;
-  const { TAU, clamp, lerp, easeOut } = Trap.math;
+  const { TAU, clamp, lerp, easeOut, swing } = Trap.math;
   const { CREAM, YOLK, DARK } = Trap.colors;
 
   const GAP = 44; // the hole at the end of a shelf
@@ -99,6 +99,9 @@
       const frames = eggIsHere ? state.egg.frames : 0,
         along = trapAt(trap.kind, slotAt(trap.slot), frames);
       if (MOVING.has(trap.kind) && (along < 12 || along > SHELF - 16)) return; // it has left the floor
+      // Things from the ceiling go on after a hit.
+      const isBroken = ['dead', 'last'].includes(state.mode),
+        stillFalling = eggIsHere && isBroken ? Math.floor((state.time - state.brokenSince) * 60) : 0;
       let x = view.alongX(trap.floor, along),
         y = view.shelfY(trap.floor),
         scale = 1;
@@ -114,8 +117,10 @@
           now: state.time + trap.slot, // so that two of a kind don't move together
           sinceFired: state.time - (state.firedAt[game.placeOf(trap)] ?? -9),
           hasFired: game.placeOf(trap) in state.firedAt,
-          sinceHit: trap === state.killer && ['dead', 'last'].includes(state.mode) ? state.time - state.brokenSince : 9,
+          sinceHit: trap === state.killer && isBroken ? state.time - state.brokenSince : 9,
           frames,
+          fall: FALLING.has(trap.kind) && solidAt(trap.kind, trap.slot, frames + stillFalling),
+          tug: eggIsHere ? swing(state.time - state.tuggedAt, 0.3) : 0,
           gap: eggIsHere ? state.egg.distance - along : -999,
           height: eggIsHere ? state.egg.height : 0,
           facing: view.facing(trap.floor),
@@ -127,7 +132,8 @@
 
     // Draws a trap on (0, 0). See the theme's traps.js for what `pose` can hold.
     function drawTrapAt(kind, pose) {
-      const atRest = { sinceFired: 9, hasFired: false, sinceHit: 9, frames: 0, gap: -999, height: 0 };
+      const atRest = { sinceFired: 9, hasFired: false, sinceHit: 9, frames: 0, gap: -999, height: 0, tug: 0 };
+      if (FALLING.has(kind)) atRest.fall = solidAt(kind, 0, 0);
       game.theme().traps[TRAPS[kind]]({ now: 0, facing: 1, off: false, ...atRest, ...pose });
     }
 
@@ -205,7 +211,8 @@
         height = lerp(before.height, egg.height, view.between),
         shelf = view.shelfY(floor),
         sneezing = egg.sneezeIn > 0,
-        tremble = sneezing ? Math.sin(state.time * 60) : 0;
+        tug = egg.stuck ? swing(state.time - state.tuggedAt, 0.3) : 0,
+        tremble = sneezing || tug ? Math.sin(state.time * 60) : 0;
       ctx.globalAlpha = 0.22;
       oval(view.alongX(floor, distance), shelf + 0.5, 9 - height * 0.06, 2, '#04302d');
       ctx.globalAlpha = 1;
@@ -219,7 +226,7 @@
             1,
             'rgba(255,255,255,.4)'
           );
-      game.theme().runner(view.alongX(floor, distance) + tremble, shelf - height, {
+      game.theme().runner(view.alongX(floor, distance) + tremble, shelf - height - tug * 4, {
         facing: view.facing(floor),
         airborne: !egg.grounded,
         vy: egg.vy,

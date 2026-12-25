@@ -15,8 +15,8 @@
     MOUTH = '#8c2a35',
     BLUSH = 'rgba(226,96,80,.4)';
 
-  // balloonArt: what balloon.js makes. isCalm(): true for players who asked for less motion.
-  Trap.newYearPeople = ({ ctx, fill, line, roundRect, box, dot, oval, at }, { clock, isCalm }, balloonArt) => {
+  // balloonArt: what balloon.js makes.
+  Trap.newYearPeople = ({ ctx, fill, line, roundRect, box, dot, oval, at }, { clock }, balloonArt) => {
     function curve(x, y, width, bend, thickness) {
       ctx.beginPath();
       ctx.moveTo(x - width / 2, y);
@@ -171,17 +171,17 @@
     function host(x, y, mood) {
       const { sinceLaunch, sinceWin, sinceBreak, isRunning, left, which } = mood,
         isGlad = sinceWin < 1.1,
-        hop = sinceWin < 1 && !isCalm() ? Math.abs(Math.sin(sinceWin * 13)) * 3 * (1 - sinceWin) : 0,
+        hop = sinceWin < 1 ? Math.abs(Math.sin(sinceWin * 13)) * 3 * (1 - sinceWin) : 0,
         hasBalloon = !isRunning && left > 0 && !isGlad && sinceBreak > 0.12,
         filling = clamp(Math.min(sinceBreak - 0.12, sinceWin - 1.1) / 0.4, 0, 1),
-        push = hasBalloon && filling < 1 && !isCalm() ? Math.abs(Math.sin(filling * Math.PI * 2)) * 8 : 0,
+        push = hasBalloon && filling < 1 ? Math.abs(Math.sin(filling * Math.PI * 2)) * 8 : 0,
         wave = isRunning ? clamp(1 - (sinceLaunch - 0.15) / 0.3, 0, 1) : 0;
       at(x, y, () => {
         if (hasBalloon)
           balloonArt.balloon(0, -9, {
             which,
             legs: false,
-            scale: isCalm() ? 1 : 0.25 + 0.75 * easeOutBack(filling),
+            scale: 0.25 + 0.75 * easeOutBack(filling),
             worry: left === 1 ? 1 : 0
           });
         hatch();
@@ -207,13 +207,13 @@
       line(INK, 2.4);
       fill(WOOD_DARK);
       box(-7, -46, 14, 38, 2, '#5b3a22');
-      const swinging = isCalm() ? 0 : Math.sin(clock() * 2.6) * 0.16;
+      const swinging = Math.sin(clock() * 2.6) * 0.16;
       at(0, -46, () => {
         ctx.rotate(swinging);
         box(-0.8, 0, 1.6, 27, 0, YOLK);
         dot(0, 28, 3.6, YOLK);
       });
-      at(isStriking && !isCalm() ? Math.sin(clock() * 40) * 0.5 : 0, -65, () => {
+      at(isStriking ? Math.sin(clock() * 40) * 0.5 : 0, -65, () => {
         dot(0, 0, 16, INK);
         dot(0, 0, 14.4, WOOD);
         dot(0, 0, 11.6, CREAM);
@@ -295,7 +295,7 @@
     // The balloon that got here floats up on its string.
     function floatingBalloon({ sinceWin }, hand, drawCaught) {
       const up = easeOut((sinceWin - 0.5) / 0.6) * 27,
-        sway = isCalm() ? 0 : Math.sin(clock() * 1.8) * 1.6 * (up / 27),
+        sway = Math.sin(clock() * 1.8) * 1.6 * (up / 27),
         x = 20 + sway;
       if (up > 0) {
         ctx.beginPath();
@@ -311,8 +311,8 @@
       const { sinceWin, near } = mood,
         isGlad = sinceWin < 1.8,
         isSorry = mood.sinceBreak < 0.8,
-        hop = sinceWin < 1.1 && !isCalm() ? Math.abs(Math.sin(sinceWin * 11)) * 5 * (1.1 - sinceWin) : 0,
-        breath = isCalm() ? 0 : Math.sin(clock() * 2.1) * 0.5;
+        hop = sinceWin < 1.1 ? Math.abs(Math.sin(sinceWin * 11)) * 5 * (1.1 - sinceWin) : 0,
+        breath = Math.sin(clock() * 2.1) * 0.5;
       at(x, y, () => {
         at(-3, 0, () => tallClock(drawCaught ? 0 : near ? 2 : 5, isGlad && !!drawCaught));
         at(-3, -hop, () => {

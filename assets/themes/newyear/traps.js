@@ -4,7 +4,7 @@
 // and src/rules.js for the rule. What a player sees has to be what the balloon hits, so keep to those sizes.
 (function (Trap) {
   const { TAU, clamp, easeOut, swing, wobble, closeness } = Trap.math;
-  const { INK, CREAM, STEEL_DARK, YOLK, RED, WOOD, WHITE } = Trap.colors;
+  const { INK, CREAM, STEEL_DARK, YOLK, RED, WHITE } = Trap.colors;
 
   const PINK = '#ff8fb1',
     MINT = '#7fe0b8',
@@ -12,7 +12,7 @@
     VIOLET = '#a98af0',
     PAPERS = [YOLK, PINK, MINT, BLUE, WHITE];
 
-  Trap.newYearTraps = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at }, isCalm) => {
+  Trap.newYearTraps = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at }) => {
     function polygon(points) {
       ctx.beginPath();
       for (const [x, y] of points) ctx.lineTo(x, y);
@@ -66,7 +66,7 @@
     // The sparks fly higher when a balloon passes.
     function sparklers({ now, gap, sinceHit }) {
       const near = Math.max(closeness(gap, 50), sinceHit < 1 ? 1 - sinceHit : 0),
-        time = isCalm() && !near ? 0 : now;
+        time = now;
       box(-23, -3, 46, 4, 1.6, INK);
       for (let i = 0; i < 5; i++) {
         const x = -18 + i * 9;
@@ -95,7 +95,7 @@
     function danceFloor({ now, gap, sinceFired, facing }) {
       const TILES = [PINK, YOLK, BLUE, MINT, VIOLET, PINK],
         near = closeness(gap, 60),
-        time = isCalm() && !near ? 0.4 : now,
+        time = now,
         beat = Math.floor(time * (near ? 6 : 2)),
         x = gap * facing;
       for (let i = 0; sinceFired < 0.8 && i < 3; i++) {
@@ -118,31 +118,36 @@
       });
     }
 
-    // Cardboard stars on strings. The safe gap is below them.
-    // They swing and twinkle over a balloon that comes by.
-    function hangingStars({ now, gap, sinceHit }) {
-      const near = closeness(gap, 60);
-      at(0, -94, () => {
-        const sway =
-          (isCalm() ? 0 : Math.sin(now * 1.9) * 0.03) + Math.sin(now * 13) * 0.05 * near + wobble(sinceHit) * 0.2;
-        for (const [x, y, reach, color] of [
-          [-7.5, 11.5, 7.5, PINK],
-          [7.5, 13, 7.5, BLUE],
-          [0, 23, 10.5, YOLK]
-        ])
-          at(x, 0, () => {
-            ctx.rotate(sway * (1 + y / 20));
-            ctx.beginPath();
-            ctx.moveTo(0, -1);
-            ctx.lineTo(0, y);
-            line(CREAM, 1.4);
-            starShape(0, y, reach);
-            line(INK, 2.8);
-            fill(color);
-            starShape(0, y, reach * 0.5);
-            fill(`rgba(255,255,255,${0.45 + 0.5 * near})`);
-          });
-        box(-14, -2, 28, 4, 2, INK);
+    // A big cardboard star. It falls, bumps on the floor, and is reeled back up on its string.
+    function fallingStar({ now, fall, sinceHit }) {
+      const { bottom, since } = fall,
+        isUp = since < -4 || since >= 58,
+        turn = isUp || since < 13 ? 0 : since * 0.35;
+      ctx.beginPath();
+      ctx.moveTo(0, -92);
+      ctx.lineTo(0, -bottom - 20);
+      line(CREAM, 1.3);
+      box(-7, -95, 14, 5, 2, INK);
+      at(7, -92, () => {
+        ctx.rotate(turn);
+        box(-0.8, -0.8, 5.4, 1.6, 0.8, CREAM);
+        dot(4.6, 0, 1.6, PINK);
+      });
+      for (let i = 0; since >= 0 && since < 12 && i < 6; i++) {
+        const angle = Math.PI + (i / 5) * Math.PI,
+          reach = 15 + since * 1.2;
+        ctx.globalAlpha = 1 - since / 12;
+        dot(Math.cos(angle) * reach, -4 + Math.sin(angle) * reach * 0.7, 1.7, [YOLK, PINK, WHITE][i % 3]);
+      }
+      ctx.globalAlpha = 1;
+      const sway = isUp ? Math.sin(now * 1.9) * 0.08 : since >= 13 ? Math.sin(since * 0.3) * 0.12 : 0;
+      at(0, -bottom - 10.6, () => {
+        ctx.rotate(sway + (bottom === 0 ? wobble(since / 60, 0.25) * 0.14 : 0) + wobble(sinceHit) * 0.1);
+        starShape(0, 0.8, 11.6, 0.52);
+        line(INK, 3);
+        fill(YOLK);
+        starShape(0, 0.8, 6, 0.52);
+        fill('#fff0b8');
       });
     }
 
@@ -164,7 +169,7 @@
       at(-11, -1 + kick, () => {
         ctx.rotate(-0.42);
         // Paper that peeks out of the open end: longer when it goes off.
-        const sway = isCalm() ? 0 : Math.sin(now * 3) * 0.8;
+        const sway = Math.sin(now * 3) * 0.8;
         for (const [y, bend, color] of [
           [-5, -7, MINT],
           [0, 5, YOLK],
@@ -226,7 +231,7 @@
         ctx.lineCap = 'round';
         line(WHITE, 1.9);
         // Glints beside it, so that it never looks like a stone.
-        ctx.globalAlpha = isCalm() ? 1 : 0.6 + 0.4 * Math.sin(now * 3);
+        ctx.globalAlpha = 0.6 + 0.4 * Math.sin(now * 3);
         for (const [x, y, size] of [
           [-9.6, -10.6, 4.6],
           [11, -8.4, 3.4]
@@ -245,18 +250,18 @@
 
     // Thick and piped, with sprinkles in it.
     // Pulls threads from a balloon that wades through it.
-    function frosting({ now, gap, height, facing }) {
+    function frosting({ now, gap, height, facing, tug }) {
       if (Math.abs(gap) < 36 && height < 14)
         for (const root of [-7, -1, 6]) {
           const feet = gap * facing,
             thin = clamp((36 - Math.abs(gap)) / 14, 0, 1);
           ctx.beginPath();
           ctx.moveTo(clamp(feet + root * 2.2, -19, 19), -2);
-          ctx.quadraticCurveTo(feet + root * 1.6, -3, feet + root * 0.6, -4 - height);
+          ctx.quadraticCurveTo(feet + root * 1.6, -3, feet + root * 0.6, -4 - height - tug * 7);
           ctx.lineCap = 'round';
-          line('#ffd6e3', 3.2 * thin);
+          line('#ffd6e3', (3.2 + tug * 1.6) * thin);
         }
-      const breath = isCalm() ? 0 : Math.sin(now * 2) * 0.7;
+      const breath = Math.sin(now * 2) * 0.7;
       ctx.beginPath();
       ctx.moveTo(-23, 1);
       ctx.quadraticCurveTo(-24, -5, -17, -5);
@@ -297,7 +302,6 @@
       const hiss = swing(sinceFired, 0.7);
       for (let i = 0; i < (hiss ? 10 : 3); i++) {
         const age = (now * (hiss ? 2.4 : 0.5) + i * 0.317) % 1;
-        if (isCalm() && !hiss) break;
         ctx.globalAlpha = (1 - age) * (hiss ? 0.9 : 0.5);
         circle(Math.sin(i * 2.3 + age * 4) * (3 + age * 6), -25 - age * (hiss ? 42 : 16), 1.4 + age * 1.8);
         line(WHITE, 1.3);
@@ -327,36 +331,37 @@
       box(-1.3, -25.4, 2.6, 3.4, 0.8, STEEL_DARK);
     }
 
-    // On a rack at the height of a hop, with its nose toward the balloon. It takes off when the balloon lands on this floor,
-    // and flies over anything that stays down.
+    // Ready on two small wheels, with its nose toward the balloon. It takes off soon after the balloon lands on this floor,
+    // and shoots along just above the shelf.
     function rocket({ now, frames, facing, sinceHit }) {
-      const isOff = frames > 0,
-        folded = clamp(frames / 9, 0, 1);
+      const flies = clamp((frames - 6) / 8, 0, 1),
+        sizzle = frames > 0 && flies < 1;
       ctx.scale(-facing, 1); // now it flies to the right
-      ctx.globalAlpha = 1 - folded;
-      for (const x of [-7, 7]) {
-        ctx.beginPath();
-        ctx.moveTo(x * 1.5, 1 - folded * 8);
-        ctx.lineTo(x * 0.7, -31);
-        ctx.lineCap = 'round';
-        line(INK, 4.6);
-        line(WOOD, 2.2);
+      ctx.globalAlpha = 1 - flies;
+      for (const x of [-8, 6]) {
+        dot(x, -2.4, 3.6, INK);
+        dot(x, -2.4, 1.5, CREAM);
       }
       ctx.globalAlpha = 1;
-      at(0, -37 + (isOff || isCalm() ? 0 : Math.sin(now * 2) * 0.4), () => {
+      at(sizzle ? Math.sin(now * 70) * 0.8 : 0, -12, () => {
         ctx.rotate(wobble(sinceHit) * 0.2);
-        if (isOff)
-          for (let i = 0; i < 9; i++) {
-            const age = (frames * 0.09 + i / 9) % 1;
+        if (frames > 0)
+          for (let i = 0; i < 10; i++) {
+            const age = (frames * 0.09 + i / 10) % 1;
             ctx.globalAlpha = 1 - age;
-            dot(-15 - age * 30, Math.sin(i * 2.4) * (1.5 + age * 5), 3.6 - age * 2, i % 3 ? '#ffd35c' : WHITE);
+            dot(
+              -15 - age * (10 + flies * 34),
+              Math.sin(i * 2.4) * (1.5 + age * 4),
+              (3.6 - age * 2) * (0.5 + flies * 0.5),
+              i % 3 ? '#ffd35c' : WHITE
+            );
           }
         ctx.globalAlpha = 1;
         for (const side of [-1, 1]) {
           polygon([
-            [-6, side * 4],
-            [-15, side * 9.4],
-            [-13, side * 3]
+            [-6, side * 3],
+            [-15, side * 7.4],
+            [-13, side * 2]
           ]);
           line(INK, 2.6);
           fill(YOLK);
@@ -376,9 +381,9 @@
         }
         ctx.restore();
         polygon([
-          [5, -7],
+          [5, -6.6],
           [16, 0],
-          [5, 7]
+          [5, 6.6]
         ]);
         line(INK, 2.8);
         fill(BLUE);
@@ -389,7 +394,7 @@
     // It bristles when the balloon is right behind it.
     function hedgehog({ now, frames, facing, gap, sinceHit }) {
       const stride = frames > 0 ? Math.sin(frames * 0.9) * 2.4 : 0,
-        bob = frames > 0 ? Math.abs(Math.sin(frames * 0.45)) * 0.9 : isCalm() ? 0 : Math.sin(now * 3) * 0.3;
+        bob = frames > 0 ? Math.abs(Math.sin(frames * 0.45)) * 0.9 : Math.sin(now * 3) * 0.3;
       ctx.scale(facing, 1);
       for (const [x, side] of [
         [-6, 1],
@@ -453,7 +458,7 @@
     function partyBlower({ now, sinceFired, facing }) {
       const REACH = 46,
         out = swing(sinceFired, 0.5),
-        breath = isCalm() ? 0 : Math.max(0, Math.sin(now * 2.2)) * 0.09,
+        breath = Math.max(0, Math.sin(now * 2.2)) * 0.09,
         length = 5 + Math.max(Math.min(1, out * 1.5), breath) * (REACH - 5),
         curl = 7 - Math.min(1, out * 1.5) * 3.6;
       ctx.scale(facing, 1);
@@ -510,7 +515,7 @@
           [13, 0],
           [-13, 0]
         ]);
-        fill(`rgba(255,226,130,${isCalm() ? 0.24 : 0.22 + 0.04 * Math.sin(now * 2)})`);
+        fill(`rgba(255,226,130,${0.22 + 0.04 * Math.sin(now * 2)})`);
       }
       box(-9, -95, 18, 4, 2, INK);
       box(-1.6, -94, 3.2, 38, 0, INK);
@@ -541,7 +546,7 @@
       forks: partyHats,
       burner: sparklers,
       dance: danceFloor,
-      cleaver: hangingStars,
+      chopper: fallingStar,
       toaster: partyPopper,
       pin: discoBall,
       syrup: frosting,

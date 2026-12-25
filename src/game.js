@@ -70,6 +70,7 @@
     firedAt: {}, // when a toaster or a spatula last did something
     darkFloor: -1,
     darkSince: 0,
+    tuggedAt: -9, // when the player last tried to hop out of syrup
     launchSince: -99, // moments the characters react to
     brokenSince: -99,
     homeSince: -99,
@@ -94,8 +95,7 @@
     used: env.store.get('used') || '',
     muted: env.store.get('mute') === '1',
     volume: clamp(+(env.store.get('volume') ?? 1) || 0, 0, 1),
-    vibration: env.store.get('buzz') !== '0',
-    calm: (env.store.get('calm') ?? (env.calm ? '1' : '0')) === '1'
+    vibration: env.store.get('buzz') !== '0'
   });
 
   // outside: everything the game needs from the page. {ctx, name, store, say, send} and, where there is one: {visit, buzz,
@@ -104,7 +104,8 @@
     const env = { ...outside, store: wrapStore(outside.store) },
       state = newState(env),
       brush = Trap.makeBrush(env.ctx),
-      time = { clock: () => state.time, isCalm: () => state.calm }; // calm: less motion, please
+      isCalm = () => !!env.calm?.(), // the device asks for less motion: no shake, no confetti, no drifting backgrounds
+      time = { clock: () => state.time, isCalm };
     const themes = {};
     for (const [name, makeTheme] of Object.entries(Trap.themes)) themes[name] = makeTheme(brush, time);
     const game = {
@@ -112,6 +113,7 @@
       state,
       brush,
       view: Trap.makeView(),
+      isCalm,
       random: env.random || Math.random,
       lookName: () => state.look || 'kitchen',
       theme: () => themes[game.lookName()],

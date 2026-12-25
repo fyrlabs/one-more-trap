@@ -26,7 +26,7 @@
     traps: {
       forks: { name: 'Holly', does: 'Prickly leaves that rip a gift', tip: 'Hop over it' },
       burner: { name: 'Fireplace', does: 'Too hot to step on, and wide', tip: 'Take a long hop' },
-      icicle: { name: 'Icicles', does: 'One drops in front of the gift', tip: 'Make a small hop' },
+      icicle: { name: 'Icicle', does: 'Falls and breaks. A new one grows', tip: 'Hop over it' },
       toaster: { name: 'Pop-up toy', does: 'Pops the gift into the air', tip: 'Pops you up' },
       snowball: { name: 'Snowball', does: 'Grows as it rolls at the gift', tip: 'Hop it early' },
       butter: { name: 'Ice', does: 'Makes the gift slide fast', tip: 'Makes you slide' },

@@ -4,7 +4,8 @@
 // now: the game's clock in seconds. sinceFired: seconds since it last did something, and hasFired: true once it has.
 // sinceHit: seconds since it broke an egg. gap: how far the egg is past its middle, less than 0 before it gets there, and
 // height: how high the egg is above the shelf. frames: how long the egg has been on this floor. facing: 1 when the egg runs
-// to the right, -1 to the left. off: true for a light switch that was pressed.
+// to the right, -1 to the left. off: true for a light switch that was pressed. tug: 0 to 1 while the egg tries to hop out
+// of syrup. fall: where something that comes down from the ceiling is, {bottom, top, since}, see src/rules.js.
 (function (Trap) {
   const { TAU, clamp, swing, wobble, closeness } = Trap.math;
   const { INK, CREAM, STEEL, STEEL_DARK, YOLK, RED, WOOD, WOOD_DARK, WHITE } = Trap.colors;
@@ -68,14 +69,12 @@
       });
     }
 
-    // Chops the board just ahead of an egg that comes near, and is up again in time. Then the way is clear for one that
-    // stays low.
+    // Only in kitchens made before the one on a string. It hangs still, and rattles when an egg comes by.
     function cleaver({ now, gap, sinceHit }) {
-      const chop = gap > -66 && gap < -24 ? Math.min(1, (gap + 66) / 11, (-24 - gap) / 18) : 0;
-      if (gap > -56 && gap < -42) for (const side of [-1, 1]) box(side * 15 - 3, -3, 6, 1.6, 0.8, CREAM); // the thud
-      at(0, -94 + Math.max(0, chop) * 61, () => {
-        if (chop > 0) box(-1.2, -62, 2.4, 63, 0, INK);
-        ctx.rotate(Math.sin(now * 2.2) * 0.035 * (1 - Math.max(0, chop)) + wobble(sinceHit) * 0.3);
+      at(0, -94, () => {
+        ctx.rotate(
+          Math.sin(now * 2.2) * 0.035 + Math.sin(now * 40) * 0.02 * closeness(gap, 50) + wobble(sinceHit) * 0.3
+        );
         box(-1.5, 0, 3, 5, 1, INK);
         box(-4, 4, 8, 11, 3, RED);
         box(-11, 13, 22, 19, 3, STEEL);
@@ -87,6 +86,37 @@
         ctx.closePath();
         fill(WHITE);
         dot(6, 18, 1.8, HOLE);
+      });
+    }
+
+    // Falls, sticks in the board, and is reeled back up on its string.
+    function chopper({ now, fall, sinceHit }) {
+      const { bottom, since } = fall,
+        isDown = bottom === 0,
+        isUp = since < -4 || since >= 58,
+        turn = isUp || since < 13 ? 0 : since * 0.35;
+      // The reel at the ceiling, with its handle.
+      ctx.beginPath();
+      ctx.moveTo(0, -92);
+      ctx.lineTo(0, -bottom - 20);
+      line(CREAM, 1.3);
+      box(-7, -95, 14, 5, 2, WOOD_DARK);
+      at(7, -92, () => {
+        ctx.rotate(turn);
+        box(-0.8, -0.8, 5.4, 1.6, 0.8, STEEL_DARK);
+        dot(4.6, 0, 1.6, RED);
+      });
+      if (since >= 0 && since < 9)
+        for (const side of [-1, 1])
+          for (const rise of [0, 1]) box(side * (14 + since * 0.8 + rise * 3) - 2.5, -3 - rise * 4, 5, 1.6, 0.8, CREAM);
+      const sway = isDown || since < 0 ? Math.sin(now * 2.2) * (isUp ? 0.05 : 0) : Math.sin(since * 0.3) * 0.07;
+      at(isUp ? Math.sin(now * 2.2) * 0.8 : 0, -bottom, () => {
+        ctx.rotate(sway + (isDown ? wobble(since / 60, 0.25) * 0.12 : 0) + wobble(sinceHit) * 0.08);
+        box(-3.6, -22, 7.2, 9, 2.6, RED);
+        dot(0, -19.4, 1.1, CREAM);
+        box(-11.5, -14, 23, 12, 2.6, STEEL);
+        box(-11.5, -4.4, 23, 4.4, 1.2, WHITE);
+        dot(7, -10.4, 1.7, HOLE);
       });
     }
 
@@ -151,16 +181,16 @@
     }
 
     // Pulls threads from an egg that wades through it.
-    function syrup({ now, gap, height, facing }) {
+    function syrup({ now, gap, height, facing, tug }) {
       if (Math.abs(gap) < 36 && height < 14)
         for (const root of [-7, -1, 6]) {
           const feet = gap * facing,
             thin = clamp((36 - Math.abs(gap)) / 14, 0, 1);
           ctx.beginPath();
           ctx.moveTo(clamp(feet + root * 2.2, -19, 19), -2);
-          ctx.quadraticCurveTo(feet + root * 1.6, -3, feet + root * 0.6, -4 - height);
+          ctx.quadraticCurveTo(feet + root * 1.6, -3, feet + root * 0.6, -4 - height - tug * 7);
           ctx.lineCap = 'round';
-          line('#c9652f', 2.8 * thin);
+          line('#c9652f', (2.8 + tug * 1.6) * thin);
         }
       ctx.beginPath();
       ctx.moveTo(-23, 1);
@@ -311,6 +341,7 @@
       forks,
       burner,
       cleaver,
+      chopper,
       toaster,
       pin,
       butter,

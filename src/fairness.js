@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // Fairness: can a person get through this floor? Keeps impossible spots off the board and broken kitchens out of links.
 (function (Trap) {
-  const { FLOORS, SLOTS, TRAPS, KIND, SOFT, MOVING, newEgg, canHop, step, onFloor } = Trap.rules;
+  const { FLOORS, SLOTS, TRAPS, ruleOf, SOFT, MOVING, FALLING, PERIOD, newEgg, canHop, step, onFloor } = Trap.rules;
   const { LOOKS } = Trap.looks;
 
   const SLACK = 5; // frames for which every hop must work in a row (5 frames = 83 ms)
@@ -42,13 +42,20 @@
     return { eggs, exits: false };
   }
 
+  // What the clock has to say about the future: everything while something travels along the floor. What falls from the
+  // ceiling does the same again after each period.
+  function clockOf(traps) {
+    if (traps.some(trap => MOVING.has(trap.kind))) return egg => egg.frames;
+    if (traps.some(trap => FALLING.has(trap.kind)))
+      return ({ frames }) => (frames < PERIOD ? frames : PERIOD + (frames % PERIOD));
+    return () => 0;
+  }
+
   // Two eggs with the same key have the same future, so each is worked out once and kept in `memo`. A ride on a train is
   // told apart less finely, because it can be left at any moment and has so many futures.
-  const keyOf = (egg, distance, timed) => {
-    const time = timed ? egg.frames : 0;
-    return [distance, egg.slide, egg.sneezeIn, egg.fired, egg.riding ? 'r' + (time >> 2) : time].join();
-  };
-  const isTimed = traps => traps.some(trap => MOVING.has(trap.kind));
+  function keyOf(egg, distance, time) {
+    return [distance, egg.slide, egg.sneezeIn, egg.fired, egg.ride < 0 ? time : `on ${egg.ride} ${time >> 2}`].join();
+  }
 
   // The outer limit of what can be played at all, and what a link may hold: at every hop, some press works for `slack`
   // frames in a row, all the way to the edge. plan(egg) answers {ok, free, wait, hold}: `free` when no hop is needed,
@@ -56,7 +63,7 @@
   // `late()` may stop the work when time is up. Call again with the same `memo` to carry on from there. Every call gets at
   // least one answer further, however slow the device.
   function planner(traps, slack, memo = new Map(), late) {
-    const timed = isTimed(traps),
+    const clock = clockOf(traps),
       known = memo.size;
 
     const survives = (egg, hold) => {
@@ -65,7 +72,7 @@
     };
 
     function plan(egg) {
-      const key = keyOf(egg, Math.round(egg.distance / (egg.riding ? 6 : 0.5)), timed);
+      const key = keyOf(egg, Math.round(egg.distance / (egg.ride < 0 ? 0.5 : 6)), clock(egg));
       if (memo.has(key)) return memo.get(key);
       if (memo.size > known && late?.()) throw late;
       const { eggs, exits } = walk(egg, traps);
@@ -108,7 +115,7 @@
 
   // bestHop(egg) answers {odds, wait: the frame to aim for, long: a long hop or a tap}. `late` works as in planner.
   function steadyPlayer(traps, memo = new Map(), late, misses = STEADY) {
-    const timed = isTimed(traps),
+    const clock = clockOf(traps),
       known = memo.size,
       furthest = (misses.length - 1) / 2;
 
@@ -119,7 +126,7 @@
     }
 
     function bestHop(from) {
-      const key = keyOf(from, Math.round(from.distance / (from.riding ? 6 : 1)), timed);
+      const key = keyOf(from, Math.round(from.distance / (from.ride < 0 ? 1 : 6)), clock(from));
       if (memo.has(key)) return memo.get(key);
       if (memo.size > known && late?.()) throw late;
       const best = { odds: 0, wait: 1e9, long: false };
@@ -179,11 +186,11 @@
     return pairs;
   }
 
-  // Some traps move toward the start and some away from it, so each needs some shelf ahead of it.
-  const NEEDS_ROOM_BEFORE = new Set([KIND.pin, KIND.snowball, KIND.rocket]),
-    NEEDS_ROOM_AFTER = new Set([KIND.mouse, KIND.train]);
-  const tooClose = (kind, slot) =>
-    (NEEDS_ROOM_BEFORE.has(kind) && slot < 2) || (NEEDS_ROOM_AFTER.has(kind) && slot > 1);
+  // A trap that travels toward the start needs some shelf ahead of it, and so does one that travels away from it.
+  function tooClose(kind, slot) {
+    const { moves } = ruleOf[kind];
+    return moves < 0 ? slot < 2 : moves > 0 && slot > 1;
+  }
 
   // The answers for one body, since a balloon gets over things an egg does not.
   function fairnessFor(body) {

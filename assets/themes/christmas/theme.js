@@ -7,7 +7,7 @@
 
   Trap.themes.christmas = (brush, { clock, isCalm }) => {
     const giftArt = Trap.christmasGift(brush, clock),
-      { santa, child } = Trap.christmasPeople(brush, { clock, isCalm }, giftArt),
+      { santa, child } = Trap.christmasPeople(brush, { clock }, giftArt),
       { SKY, WALLS, wall, backdrop, lyingSnow } = Trap.christmasRoom(brush, { clock, isCalm });
 
     return {
@@ -22,7 +22,7 @@
         shadow: 'rgba(38,78,104,.25)',
         buttonShadow: 'rgba(38,78,104,.35)'
       },
-      traps: Trap.christmasTraps(brush, isCalm),
+      traps: Trap.christmasTraps(brush),
 
       backdrop,
       wall,

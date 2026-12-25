@@ -53,6 +53,11 @@
       source.start(audio.currentTime + delay);
     }
 
+    // A small winch, one click for each tug.
+    const reel = () => {
+      for (let i = 0; i < 5; i++) hiss(0.02, 2900, 0.05, 0.32 + i * 0.133);
+    };
+
     const sounds = {
       hop: () => tone(300, 620, 0.13, 'triangle', 0.17),
       thud: () => tone(150, 70, 0.07, 'sine', 0.2),
@@ -75,9 +80,16 @@
       },
       slip: () => tone(900, 1500, 0.22, 'sine', 0.07),
       stick: () => tone(170, 95, 0.16, 'triangle', 0.12),
-      drop() {
-        hiss(0.05, 4200, 0.3);
-        tone(1500, 900, 0.12, 'triangle', 0.08, 0.02);
+      strain: () => tone(130, 215, 0.14, 'triangle', 0.13),
+      // These fall every second or so, so they are soft.
+      chop() {
+        tone(170, 60, 0.09, 'triangle', 0.13);
+        hiss(0.04, 1700, 0.13);
+        reel();
+      },
+      smash() {
+        hiss(0.08, 5200, 0.12);
+        tone(1700, 1100, 0.09, 'triangle', 0.04, 0.02);
       },
       storm: () => hiss(0.5, 900, 0.16),
       board() {

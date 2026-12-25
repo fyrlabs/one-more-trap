@@ -1,5 +1,10 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // The rules: what an egg does in each sixtieth of a second, and what every trap does to it. No drawing here.
+//
+// A trap knows nothing of other traps. Its entry below says where it is, what of it is solid, and what it does to an egg
+// that comes near. The egg carries what that did to it: its height, its speed, when it arrives. So the next trap meets it
+// differently, and that is all there is to a combination. Nobody has to think of it first.
+//
 // Each floor is played on its own. An egg's distance is counted from the wall it lands beside, and its height from the
 // shelf to its underside. A theme may send off something else, such as a gift. Here it is always an egg.
 (function (Trap) {
@@ -10,26 +15,21 @@
     EDGE = 298, // where the shelf ends and the egg drops
     START = 22, // where an egg lands
     CEILING = 94,
-    EGG_HEIGHT = 25;
+    EGG_HEIGHT = 25,
+    WIDEST = 24; // half the width of the widest trap
   // Speeds, in units a second.
   const RUN = 158,
     BACKWARD = 170,
     ROLL = 80, // the rolling pin and the mouse
-    WIND = 0.65, // part of its speed that a runner keeps in a storm
-    PUSH = 170, // a party blower
     SHORT_HOP = 150, // what is left of a hop when the player lets go early
-    TOAST = 450,
-    SNEEZE = 330,
-    BOUNCE = 170, // on a dance floor
-    HELIUM = 260;
+    SNEEZE = 330;
   // Times, in frames.
   const EARLY_PRESS = 7, // a press this long before landing still counts
     SHORTEST_HOLD = 4,
     SLIDE = 40,
     SNEEZE_DELAY = 24,
     PUSH_TIME = 16,
-    FLOAT_TIME = 36,
-    FUSE = 9;
+    FLOAT_TIME = 36;
   const TOO_MANY_THROWS = 12; // then a runner that nobody helps gives up
 
   // What a runner is made of. A balloon hangs in the air a little longer.
@@ -38,53 +38,7 @@
     balloon: { hop: 380, gravity: 1150 }
   };
 
-  // Order matters: a trap's place in this list is part of the link format. Add new ones at the end only, and never
-  // change how an old one behaves, or kitchens people already sent will change.
-  const TRAPS = [
-    'forks',
-    'burner',
-    'cleaver',
-    'toaster',
-    'pin',
-    'butter',
-    'syrup',
-    'pepper',
-    'grater',
-    'mouse',
-    'spatula', // throws a runner back once. Only in kitchens made before 'thrower'
-    'lights',
-    'thrower', // throws back every time
-    'icicle', // drops in front of the runner and stays there
-    'snowball', // grows as it rolls
-    'storm', // hops fall short in it
-    'train', // drives ahead. A runner can ride on its roof
-    'dance', // bounces a runner across
-    'helium', // carries a runner up to the ceiling
-    'rocket', // flies over low, toward the runner
-    'blower' // rolls out and pushes a runner back
-  ];
-  const KIND = Object.fromEntries(TRAPS.map((id, kind) => [id, kind]));
-  // Soft traps never break an egg on their own.
-  const SOFT = new Set(
-    ['toaster', 'butter', 'syrup', 'pepper', 'spatula', 'thrower', 'storm', 'dance', 'helium', 'blower'].map(
-      id => KIND[id]
-    )
-  );
-  // These are somewhere else at every moment, so timing matters on a floor that has one.
-  const MOVING = new Set(['pin', 'mouse', 'snowball', 'train', 'rocket'].map(id => KIND[id]));
-
   const slotAt = slot => 74 + 50 * slot;
-  const pinAt = (middle, frames) => middle - ROLL * TICK * frames;
-  const mouseAt = (middle, frames) => middle + ROLL * TICK * frames;
-  const rocketAt = (middle, frames) => middle - 235 * TICK * Math.max(0, frames - FUSE);
-  // How far a moving trap is from the wall now, and where any other one stands.
-  function trapAt(kind, middle, frames) {
-    if (kind === KIND.pin || kind === KIND.snowball) return pinAt(middle, frames);
-    if (kind === KIND.mouse || kind === KIND.train) return mouseAt(middle, frames);
-    return kind === KIND.rocket ? rocketAt(middle, frames) : middle;
-  }
-  const snowballSize = frames => Math.min(16, 7 + 8 * TICK * frames);
-  const TRAIN = { half: 15, roof: 16 };
 
   const newEgg = (body = 'egg') => ({
     ...BODIES[body],
@@ -101,132 +55,219 @@
     frames: 0, // since landing on this floor
     pressLeft: 0, // frames for which the last press still counts
     stuck: false,
-    riding: false, // on the roof of a train
+    ride: -1, // the place on this floor of the trap it rides on, until it is back on the shelf
     pushLeft: 0, // frames of being pushed back
     floatLeft: 0, // frames of helium
     throws: 0 // how often it was thrown or pushed back on this floor
   });
 
-  const isAt = (egg, trap, kind, reach) => trap.kind === kind && Math.abs(egg.distance - slotAt(trap.slot)) < reach;
-  const isIn = (egg, traps, kind, reach) => traps.some(trap => isAt(egg, trap, kind, reach));
-  const inSyrup = (egg, traps) => !egg.riding && isIn(egg, traps, KIND.syrup, 21);
-  // On the shelf itself, where traps on the floor can get at it.
-  const isOnShelf = egg => egg.grounded && !egg.riding;
-  // Can it hop now?
-  const canHop = (egg, traps) => egg.grounded && !egg.pushLeft && !inSyrup(egg, traps);
-
   function toss(egg, speed) {
     egg.vy = speed;
     egg.grounded = false;
-    egg.riding = false;
     egg.canShorten = false;
   }
-
-  function firstTime(egg, index) {
-    if ((egg.fired >> index) & 1) return false;
-    egg.fired |= 1 << index;
-    return true;
+  function flip(egg) {
+    toss(egg, SNEEZE);
+    egg.backward = true;
   }
 
-  // What each trap does. `gap` is how far the egg is from the middle of the trap, `index` the trap's place on this floor.
-  // Returning true breaks the egg. `events` collects moments worth showing, and is left out when only testing.
-  const TOUCH = {
-    forks: (egg, gap) => gap < 12 && egg.height < 15,
-    burner: (egg, gap) => gap < 24 && egg.height < 4,
-    cleaver: (egg, gap) => gap < 14 && egg.height > 40,
-    grater: (egg, gap) => gap < 12 && egg.height < 37,
-    pin(egg, gap, middle) {
-      const at = pinAt(middle, egg.frames);
-      return at > -20 && Math.abs(egg.distance - at) < 12 && egg.height < 14;
-    },
-    mouse(egg, gap, middle) {
-      const at = mouseAt(middle, egg.frames);
-      return at < SHELF - 14 && Math.abs(egg.distance - at) < 12 && egg.height < 13;
-    },
-    toaster(egg, gap, middle, index, events) {
-      if (gap >= 12 || !isOnShelf(egg)) return;
-      toss(egg, TOAST);
-      events?.push({ type: 'toast', index });
-    },
-    butter(egg, gap, middle, index, events) {
-      if (gap >= 18 || !isOnShelf(egg)) return;
-      if (egg.slide < 30) events?.push({ type: 'slip', index });
-      egg.slide = SLIDE;
-    },
-    syrup() {}, // see inSyrup: it acts before the egg moves
-    pepper(egg, gap, middle, index, events) {
-      if (gap >= 14 || egg.height >= 44 || !firstTime(egg, index)) return;
-      egg.sneezeIn = SNEEZE_DELAY;
-      events?.push({ type: 'pepper', index });
-    },
-    spatula(egg, gap, middle, index, events) {
-      if (gap >= 12 || !isOnShelf(egg) || !firstTime(egg, index)) return;
-      toss(egg, SNEEZE);
-      egg.backward = true;
-      events?.push({ type: 'flip', index });
-    },
-    lights(egg, gap, middle, index, events) {
-      if (egg.distance <= middle - 6 || !firstTime(egg, index)) return;
-      events?.push({ type: 'dark', index });
-    },
-    thrower(egg, gap, middle, index, events) {
-      if (gap >= 12 || !isOnShelf(egg)) return;
-      if (++egg.throws > TOO_MANY_THROWS) return true;
-      toss(egg, SNEEZE);
-      egg.backward = true;
-      events?.push({ type: 'flip', index });
-    },
-    // One drops just before the runner gets there. The others keep hanging, so only a small hop fits between them.
-    icicle(egg, gap, middle, index, events) {
-      if (egg.distance > middle - 34 && firstTime(egg, index)) events?.push({ type: 'drop', index });
-      return (gap < 11 && egg.height < 15) || (gap < 14 && egg.height > 56);
-    },
-    snowball(egg, gap, middle) {
-      const at = pinAt(middle, egg.frames),
-        size = snowballSize(egg.frames);
-      return at > -20 && Math.abs(egg.distance - at) < size + 3 && egg.height < size * 1.6;
-    },
-    storm(egg, gap, middle, index, events) {
-      if (gap < 40 && firstTime(egg, index)) events?.push({ type: 'storm', index });
-    },
-    // Past the end of the shelf, a runner that rode along just drops.
-    train(egg, gap, middle) {
-      const at = mouseAt(middle, egg.frames);
-      return !egg.riding && egg.distance < EDGE && Math.abs(egg.distance - at) < TRAIN.half - 2 && egg.height < 12;
-    },
-    // A press just before landing still counts as a hop of the player's own.
-    dance(egg, gap, middle, index, events) {
-      if (gap >= 24 || !isOnShelf(egg) || egg.pressLeft > 0) return;
-      toss(egg, BOUNCE);
-      events?.push({ type: 'dance', index });
-    },
-    helium(egg, gap, middle, index, events) {
-      if (gap >= 12 || !isOnShelf(egg)) return;
-      toss(egg, HELIUM);
-      egg.floatLeft = FLOAT_TIME;
-      events?.push({ type: 'float', index });
-    },
-    rocket(egg, gap, middle) {
-      const at = rocketAt(middle, egg.frames);
-      return at > -20 && Math.abs(egg.distance - at) < 14 && egg.height > 4 && egg.height < 40;
-    },
-    blower(egg, gap, middle, index, events) {
-      if (egg.distance < middle - 44 || egg.distance > middle + 12 || !isOnShelf(egg) || egg.pushLeft) return;
-      if (++egg.throws > TOO_MANY_THROWS) return true;
-      egg.pushLeft = PUSH_TIME;
-      events?.push({ type: 'push', index });
-    }
-  };
-  const touchOf = TRAPS.map(id => TOUCH[id]);
+  // Where an egg has to be for a trap to notice it.
+  const onShelf = egg => egg.grounded && egg.ride < 0,
+    inAir = egg => !egg.grounded,
+    anywhere = () => true;
 
-  function hopOrSneeze(egg, traps, input, events) {
+  const snowballSize = frames => Math.min(16, 7 + 8 * TICK * frames);
+
+  // What comes down from the ceiling goes by a clock that starts when an egg lands on the floor, and is set so that one
+  // that only walks gets there while it is down. An egg that was held up, sped up or thrown back on the way comes at
+  // another moment, and may find it up. In frames, from when a walker gets there:
+  const FALL = { starts: -12, lands: -8, lifts: 5, clears: 10, isUp: 50, period: 76 };
+  const between = (now, from, to) => Math.max(0, Math.min(1, (now - from) / (to - from)));
+
+  // `now` on that clock. It hangs still until its first fall.
+  function fallClock(middle, frames) {
+    const { starts, isUp, period } = FALL,
+      first = ((middle - START) / (RUN * TICK) + starts + period) % period;
+    return frames < first ? isUp : ((frames - first) % period) + starts;
+  }
+  const fallen = (now, from) => from * (1 - between(now, FALL.starts, FALL.lands) ** 2);
+
+  // On a string: the first tug lifts it just over a walker's head, then it goes up slowly, in jerks.
+  function reeled(middle, frames) {
+    const TALL = 22,
+      CLEAR = 28,
+      TUGS = 5,
+      up = CEILING - TALL,
+      now = fallClock(middle, frames),
+      part = between(now, FALL.clears, FALL.isUp) * TUGS,
+      tug = Math.min(TUGS - 1, Math.floor(part)),
+      pulled = (tug + 1 - (1 - Math.min(1, (part - tug) / 0.6)) ** 2) / TUGS;
+    let bottom = CLEAR * between(now, FALL.lifts, FALL.clears);
+    if (now < FALL.lands) bottom = fallen(now, up);
+    else if (now >= FALL.clears) bottom = CLEAR + (up - CLEAR) * pulled;
+    return { half: 13, bottom, top: bottom + TALL, since: now - FALL.lands };
+  }
+
+  // Breaks into a heap that melts, and a new one grows.
+  function regrown(middle, frames) {
+    const TALL = 30,
+      HEAP = 14,
+      now = fallClock(middle, frames),
+      since = now - FALL.lands;
+    if (now < FALL.lands) {
+      const bottom = fallen(now, CEILING - TALL);
+      return { half: 13, bottom, top: bottom + TALL, since };
+    }
+    if (now < FALL.clears)
+      return { half: 13, bottom: 0, top: HEAP * (1 - between(now, FALL.lifts, FALL.clears)), since };
+    return { half: 13, bottom: CEILING - TALL * between(now, FALL.clears, FALL.isUp), top: CEILING, since };
+  }
+
+  // Every trap, and all there is to it. Order matters: a trap's place in this list is part of the link format. Add new ones
+  // at the end only, and never change how an old one behaves, or kitchens people already sent will change.
+  //
+  // solid: the part that breaks an egg on touch, {half, bottom, top}: half its width, and where it starts and ends above
+  //   the shelf. A function of (middle, frames) when that changes. `since`: frames since it hit the shelf.
+  // moves: how fast it travels, less than 0 toward the egg. waits: frames before it sets off.
+  // roof: {half, height} of a place to land on. The egg then goes where the trap goes.
+  // near: how far from its middle it works, or [before, behind]. when: which eggs it notices.
+  // does: what it does to such an egg. Answering false means nothing this time. once: only to the first.
+  // pace: an egg that is near goes this much slower. holds: and can't hop.
+  // says: what the game shows and plays.
+  const RULES = {
+    forks: { solid: { half: 12, bottom: 0, top: 15 } },
+    burner: { solid: { half: 24, bottom: 0, top: 4 } },
+    // Hangs still. Only in kitchens made before 'chopper'.
+    cleaver: { solid: { half: 14, bottom: 65, top: CEILING } },
+    toaster: { near: 12, when: onShelf, does: egg => toss(egg, 450), says: 'toast' },
+    pin: { moves: -ROLL, solid: { half: 12, bottom: 0, top: 14 } },
+    butter: {
+      near: 18,
+      when: onShelf,
+      does(egg) {
+        const isNew = egg.slide < 30;
+        egg.slide = SLIDE;
+        return isNew;
+      },
+      says: 'slip'
+    },
+    syrup: { near: 21, when: onShelf, pace: 0.5, holds: true, once: true, says: 'stick' },
+    pepper: {
+      near: 14,
+      when: egg => egg.height < 44,
+      once: true,
+      does: egg => (egg.sneezeIn = SNEEZE_DELAY),
+      says: 'pepper'
+    },
+    grater: { solid: { half: 12, bottom: 0, top: 37 } },
+    mouse: { moves: ROLL, solid: { half: 12, bottom: 0, top: 13 } },
+    // Throws an egg back once. Only in kitchens made before 'thrower'.
+    spatula: { near: 12, when: onShelf, once: true, does: flip, says: 'flip' },
+    lights: { near: [6, SHELF], when: anywhere, once: true, says: 'dark' },
+    // Throws back every time.
+    thrower: {
+      near: 12,
+      when: onShelf,
+      does(egg) {
+        flip(egg);
+        egg.throws++;
+      },
+      says: 'flip'
+    },
+    icicle: { solid: regrown, says: 'smash' },
+    // Grows as it rolls.
+    snowball: {
+      moves: -ROLL,
+      solid(middle, frames) {
+        const size = snowballSize(frames);
+        return { half: size + 3, bottom: 0, top: size * 1.6 };
+      }
+    },
+    // Hops fall short in it.
+    storm: { near: 40, when: inAir, pace: 0.65, once: true, says: 'storm' },
+    train: { moves: ROLL, solid: { half: 13, bottom: 0, top: 12 }, roof: { half: 18, height: 16 }, says: 'board' },
+    // Bounces an egg across. A press just before landing still counts as a hop of the player's own.
+    dance: { near: 24, when: egg => onShelf(egg) && !egg.pressLeft, does: egg => toss(egg, 170), says: 'dance' },
+    // Carries an egg up to the ceiling.
+    helium: {
+      near: 12,
+      when: onShelf,
+      does(egg) {
+        toss(egg, 260);
+        egg.floatLeft = FLOAT_TIME;
+      },
+      says: 'float'
+    },
+    rocket: { moves: -235, waits: 14, solid: { half: 16, bottom: 5, top: 19 } },
+    // Rolls out and pushes an egg back.
+    blower: {
+      near: [44, 12],
+      when: egg => onShelf(egg) && !egg.pushLeft,
+      does(egg) {
+        egg.pushLeft = PUSH_TIME;
+        egg.throws++;
+      },
+      says: 'push'
+    },
+    chopper: { solid: reeled, says: 'chop' }
+  };
+  // Entries all get the same form, and so do solids. The fairness check looks at them millions of times, and that makes it
+  // several times faster.
+  const PLAIN = {
+    solid: null,
+    moves: 0,
+    waits: 0,
+    roof: null,
+    near: null,
+    when: anywhere,
+    does: null,
+    once: false,
+    pace: 1,
+    holds: false,
+    says: ''
+  };
+  const TRAPS = Object.keys(RULES),
+    KIND = Object.fromEntries(TRAPS.map((id, kind) => [id, kind])),
+    ruleOf = TRAPS.map(id => ({ ...PLAIN, ...RULES[id] }));
+  const kindsThat = test => new Set(ruleOf.flatMap((rule, kind) => (test(rule) ? kind : [])));
+  // Soft traps change how an egg goes, and never break one on their own.
+  const SOFT = kindsThat(({ solid, does, pace }) => !solid && (does || pace < 1)),
+    MOVING = kindsThat(({ moves }) => moves),
+    FALLING = kindsThat(({ solid }) => solid === reeled || solid === regrown);
+
+  // How far along the floor a trap is by now, and what of it is solid.
+  function trapAt(kind, middle, frames) {
+    const { moves, waits } = ruleOf[kind];
+    return moves ? middle + moves * TICK * Math.max(0, frames - waits) : middle;
+  }
+  const solidOf = ({ half, bottom, top, since = -1 }) => ({ half, bottom, top, since });
+  solidOf({ half: 0.5, bottom: 0.5, top: 0.5, since: 0.5 }); // tells Chrome that whole numbers are not all there is
+  const solids = TRAPS.map(() => Array.from({ length: SLOTS }, () => [])); // kept, for the same reason
+  function solidAt(kind, slot, frames) {
+    const { solid } = ruleOf[kind],
+      changes = typeof solid === 'function';
+    return (solids[kind][slot][changes ? frames : 0] ??= solidOf(changes ? solid(slotAt(slot), frames) : solid));
+  }
+
+  const gapTo = (egg, { kind, slot }) => egg.distance - trapAt(kind, slotAt(slot), egg.frames);
+  function notices({ near, when }, egg, gap) {
+    if (near === null) return false;
+    const isNear = typeof near === 'number' ? Math.abs(gap) < near : gap > -near[0] && gap < near[1];
+    return isNear && when(egg);
+  }
+  const touches = (egg, gap, { half, bottom, top }) =>
+    Math.abs(gap) < half && egg.height < top && egg.height + EGG_HEIGHT > bottom;
+
+  const isHeld = (egg, traps) =>
+    traps.some(trap => ruleOf[trap.kind].holds && notices(ruleOf[trap.kind], egg, gapTo(egg, trap)));
+  // Can it hop now?
+  const canHop = (egg, traps) => egg.grounded && !egg.pushLeft && !isHeld(egg, traps);
+
+  function hopOrSneeze(egg, input, events) {
     if (input.pressed) egg.pressLeft = EARLY_PRESS;
     else if (egg.pressLeft > 0) egg.pressLeft--;
-    const wasStuck = egg.stuck;
-    egg.stuck = egg.grounded && inSyrup(egg, traps);
-    if (egg.stuck && !wasStuck)
-      events?.push({ type: 'stick', index: traps.findIndex(trap => isAt(egg, trap, KIND.syrup, 21)) });
-    if (egg.pressLeft > 0 && canHop(egg, traps)) {
+    if (input.pressed && egg.stuck) events?.push({ type: 'strain' });
+    if (egg.pressLeft > 0 && egg.grounded && !egg.pushLeft && !egg.stuck) {
       toss(egg, egg.hop);
       egg.canShorten = true;
       egg.sinceHop = 0;
@@ -244,33 +285,17 @@
     }
   }
 
-  function speedOf(egg, traps) {
-    if (egg.backward) return -BACKWARD;
-    if (egg.pushLeft > 0) return -PUSH;
-    if (egg.riding) return ROLL;
-    const isSlowed = !egg.grounded && isIn(egg, traps, KIND.storm, 40);
-    return RUN * (egg.slide > 0 ? 1.5 : 1) * (egg.stuck ? 0.5 : 1) * (isSlowed ? WIND : 1);
+  function speedOf(egg, traps, pace) {
+    if (egg.backward || egg.pushLeft > 0) return -BACKWARD;
+    if (egg.ride >= 0 && egg.grounded) return ruleOf[traps[egg.ride].kind].moves;
+    return RUN * (egg.slide > 0 ? 1.5 : 1) * pace;
   }
 
-  function moveAlong(egg, traps) {
-    egg.distance += speedOf(egg, traps) * TICK;
+  function moveAlong(egg, speed) {
+    egg.distance += speed * TICK;
     if (egg.pushLeft > 0) egg.pushLeft--;
     egg.distance = Math.max(9, Math.min(SHELF - 12, egg.distance));
     if (egg.slide > 0) egg.slide--;
-  }
-
-  // Lands it on the roof of a train that it comes down on.
-  function board(egg, traps, before, events) {
-    if (egg.vy > 0 || before < TRAIN.roof || egg.height > TRAIN.roof) return;
-    const index = traps.findIndex(
-      ({ kind, slot }) =>
-        kind === KIND.train && Math.abs(egg.distance - mouseAt(slotAt(slot), egg.frames)) < TRAIN.half + 3
-    );
-    if (index < 0 || egg.distance >= EDGE) return;
-    touchDown(egg, events);
-    egg.height = TRAIN.roof;
-    egg.riding = true;
-    events?.push({ type: 'board', index });
   }
 
   function fly(egg) {
@@ -283,8 +308,9 @@
     }
   }
 
-  function touchDown(egg, events) {
-    egg.height = 0;
+  function land(egg, height, ride, events) {
+    egg.height = height;
+    egg.ride = ride;
     egg.vy = 0;
     egg.grounded = true;
     egg.canShorten = false;
@@ -293,28 +319,62 @@
     events?.push({ type: 'thud' });
   }
 
+  // Lands it on a roof that it comes down on.
+  function landOnRoof(egg, traps, before, events) {
+    if (egg.vy > 0 || egg.distance >= EDGE) return;
+    const index = traps.findIndex(trap => {
+      const { roof } = ruleOf[trap.kind];
+      return roof && before >= roof.height && egg.height <= roof.height && Math.abs(gapTo(egg, trap)) < roof.half;
+    });
+    if (index < 0) return;
+    const { roof, says } = ruleOf[traps[index].kind];
+    land(egg, roof.height, index, events);
+    events?.push({ type: says, index });
+  }
+
+  // What a trap does to an egg that is near. True when that is more than the egg can take.
+  function meet(egg, trap, index, events) {
+    const rule = ruleOf[trap.kind],
+      at = trapAt(trap.kind, slotAt(trap.slot), egg.frames),
+      gap = egg.distance - at;
+    if (notices(rule, egg, gap) && !(rule.once && (egg.fired >> index) & 1)) {
+      if (rule.once) egg.fired |= 1 << index;
+      if (rule.does?.(egg) !== false) events?.push({ type: rule.says, index });
+      if (egg.throws > TOO_MANY_THROWS) return true;
+    }
+    if (!rule.solid || (!events && Math.abs(gap) > WIDEST)) return false;
+    const solid = solidAt(trap.kind, trap.slot, egg.frames);
+    if (solid.since >= 0 && solid.since < 1) events?.push({ type: rule.says, index });
+    // What has rolled off the shelf is gone, and nothing hurts the egg that rides on it.
+    return touches(egg, gap, solid) && at < SHELF - 14 && egg.ride !== index;
+  }
+
   // Moves an egg on by one step. input is {pressed, held}. Answers 'run', 'exit' or {brokenBy: the trap's place on this
   // floor}.
   function step(egg, traps, input, events) {
     egg.frames++;
-    hopOrSneeze(egg, traps, input, events);
-    moveAlong(egg, traps);
-    if (egg.riding && egg.distance >= EDGE) toss(egg, 0); // off the end of the shelf
+    let pace = 1;
+    egg.stuck = false;
+    for (const trap of traps) {
+      const rule = ruleOf[trap.kind];
+      if (rule.pace === 1 || !notices(rule, egg, gapTo(egg, trap))) continue;
+      pace *= rule.pace;
+      egg.stuck ||= rule.holds;
+    }
+    hopOrSneeze(egg, input, events);
+    moveAlong(egg, speedOf(egg, traps, pace));
+    if (egg.ride >= 0 && egg.grounded && egg.distance >= EDGE) toss(egg, 0); // off the end of the shelf
     if (!egg.grounded) {
       const before = egg.height;
       fly(egg);
-      board(egg, traps, before, events);
+      landOnRoof(egg, traps, before, events);
     }
     if (egg.height <= 0) {
       if (egg.distance >= EDGE) return 'exit';
-      if (!egg.grounded) touchDown(egg, events);
+      if (!egg.grounded) land(egg, 0, -1, events);
     }
-    for (let index = 0; index < traps.length; index++) {
-      const trap = traps[index],
-        middle = slotAt(trap.slot),
-        gap = Math.abs(egg.distance - middle);
-      if (touchOf[trap.kind](egg, gap, middle, index, events)) return { brokenBy: index };
-    }
+    for (let index = 0; index < traps.length; index++)
+      if (meet(egg, traps[index], index, events)) return { brokenBy: index };
     return 'run';
   }
 
@@ -327,15 +387,20 @@
     SHELF,
     EDGE,
     START,
+    RUN_A_FRAME: RUN * TICK,
     CEILING,
     TRAPS,
     KIND,
+    ruleOf,
     SOFT,
     MOVING,
+    FALLING,
+    PERIOD: FALL.period,
+    TRAIN_ROOF: RULES.train.roof.height,
     slotAt,
     trapAt,
+    solidAt,
     snowballSize,
-    TRAIN_ROOF: TRAIN.roof,
     newEgg,
     canHop,
     step,

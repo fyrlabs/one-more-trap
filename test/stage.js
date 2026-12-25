@@ -19,7 +19,7 @@ const random = randomFrom(11);
 function stage(
   width,
   height,
-  { hash = '', ratio = 1, saved = {}, date = new Date(2026, 11, 24), mouse = false, say = () => {} } = {}
+  { hash = '', ratio = 1, saved = {}, date = new Date(2026, 11, 24), mouse = false, calm = false, say = () => {} } = {}
 ) {
   const canvas = createCanvas(width * ratio, height * ratio),
     ctx = canvas.getContext('2d'),
@@ -35,6 +35,7 @@ function stage(
     visit: url => visited.push(url),
     buzz: ms => buzzes.push(ms),
     touch: !mouse,
+    calm: () => calm,
     random,
     date: () => date
   });
