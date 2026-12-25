@@ -3,22 +3,27 @@
 const { rules, looks, fairness } = require('./load.js');
 const { randomFrom } = require('./random.js');
 
-const { TRAPS, SLOTS, START, RUN_A_FRAME, newEgg, step } = rules;
+const { TRAPS, SLOTS, START, RUN_A_FRAME, newEgg, step, missWatcher } = rules;
 const TAP = 7,
   LONG = 30; // frames
 
-// Sends a runner along a floor. It hops once, at the place `hopAt`, or not at all. Answers whether it gets through.
-function getsThrough(traps, body, { hopAt = Infinity, hold = TAP } = {}) {
-  const egg = newEgg(body);
-  let sinceHop = -1;
+// Sends a runner along a floor. It hops once, at the place `hopAt`, or not at all. Answers whether it gets through, and
+// how often a trap missed it by a hair.
+function walk(traps, body, { hopAt = Infinity, hold = TAP } = {}) {
+  const egg = newEgg(body),
+    isMissed = missWatcher(traps);
+  let nearMisses = 0,
+    sinceHop = -1;
   for (let i = 0; i < 900; i++) {
     if (sinceHop >= 0) sinceHop++;
     else if (egg.grounded && egg.distance > hopAt - 0.01) sinceHop = 0;
     const result = step(egg, traps, { pressed: sinceHop === 0, held: sinceHop >= 0 && sinceHop < hold });
-    if (result !== 'run') return result === 'exit';
+    if (result !== 'run') return { isThrough: result === 'exit', nearMisses };
+    if (isMissed(egg)) nearMisses++;
   }
-  return false;
+  return { isThrough: false, nearMisses };
 }
+const getsThrough = (traps, body, hop) => walk(traps, body, hop).isThrough;
 
 // The longest row of frames in which one hop gets a runner through, with a tap or a long press. Answers {frames, hop: the
 // one in the middle}.
@@ -105,4 +110,4 @@ function firstVersionNow() {
 }
 const keepsOldLinks = () => firstVersionNow() === FIRST_VERSION;
 
-module.exports = { getsThrough, hopWindow, trapsOf, pairsOf, keepsOldLinks };
+module.exports = { walk, getsThrough, hopWindow, trapsOf, pairsOf, keepsOldLinks };

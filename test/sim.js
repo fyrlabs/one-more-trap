@@ -37,21 +37,24 @@ function press(plan, { spread, slip, lost }) {
   return { at: Math.round(Math.max(0, at)), hold: plan.hold > 9 ? 30 : Math.max(4, tap) };
 }
 
-// Answers the frames it took, and the trap that broke the egg, if one did.
+// Answers the frames it took, how often a trap missed the egg by a hair, and the trap that broke it, if one did.
 function playFloor(traps, player, body) {
   const planner = plannerFor(traps, body),
-    egg = rules.newEgg(body);
-  let frames = 0;
+    egg = rules.newEgg(body),
+    isMissed = rules.missWatcher(traps);
+  let frames = 0,
+    nearMisses = 0;
   for (let hops = 0; hops < 40; hops++) {
     const { at, hold } = press(planner.plan({ ...egg, throws: 0 }), player);
     for (let i = 0; !(i > at + 3 && egg.grounded); i++) {
       const result = rules.step(egg, traps, { pressed: i === at, held: i >= at && i < at + hold });
       frames++;
-      if (result === 'exit') return { frames: frames + FALL };
-      if (result !== 'run') return { frames, killer: rules.TRAPS[traps[result.brokenBy].kind] };
+      if (result === 'exit') return { frames: frames + FALL, nearMisses };
+      if (result !== 'run') return { frames, nearMisses, killer: rules.TRAPS[traps[result.brokenBy].kind] };
+      if (isMissed(egg)) nearMisses++;
     }
   }
-  return { frames, killer: 'time' };
+  return { frames, nearMisses, killer: 'time' };
 }
 
 function addTrap(kitchen, builder, look) {
@@ -72,10 +75,13 @@ function playRound(look, player, builder, { eggsAtStart = 6, readyMade = 0 } = {
     killers = {};
   let eggs = eggsAtStart,
     beaten = 0,
+    runs = 0,
+    nearMisses = 0,
     seconds = 0,
     firstBreak = null;
 
   function sendEgg() {
+    runs++;
     for (let floor = 0; floor < rules.FLOORS; floor++) {
       const traps = rules.onFloor(kitchen, floor),
         name = floor + kitchens.encode(traps);
@@ -83,6 +89,7 @@ function playRound(look, player, builder, { eggsAtStart = 6, readyMade = 0 } = {
       const played = playFloor(traps, { ...player, lost: player.lost / timesMet[name] }, looks.LOOKS[look].body),
         { killer } = played;
       seconds += played.frames * FRAME;
+      nearMisses += played.nearMisses;
       if (!killer) continue;
       killers[killer] = (killers[killer] || 0) + 1;
       return false;
@@ -101,7 +108,7 @@ function playRound(look, player, builder, { eggsAtStart = 6, readyMade = 0 } = {
     seconds += 4;
     if (!addTrap(kitchen, builder, look)) break;
   }
-  return { beaten, seconds, firstBreak: firstBreak ?? seconds, killers, isFull: eggs > 0 };
+  return { beaten, seconds, runs, nearMisses, firstBreak: firstBreak ?? seconds, killers, isFull: eggs > 0 };
 }
 
 // What `rounds` rounds of one kind of player come to.
@@ -109,6 +116,7 @@ function playRounds(look, [, spread, slip, lost], builder, rounds, options) {
   const played = Array.from({ length: rounds }, () => playRound(look, { spread, slip, lost }, builder, options)),
     beaten = played.map(round => round.beaten).sort((a, b) => a - b),
     at = part => beaten[Math.floor(part * (rounds - 1))],
+    sum = name => played.reduce((total, round) => total + round[name], 0),
     killers = {};
   for (const round of played)
     for (const [killer, eggs] of Object.entries(round.killers)) killers[killer] = (killers[killer] || 0) + eggs;
@@ -117,6 +125,7 @@ function playRounds(look, [, spread, slip, lost], builder, rounds, options) {
     firstBreak: median(played.map(round => round.firstBreak)),
     minutes: median(played.map(round => round.seconds)) / 60,
     full: played.filter(round => round.isFull).length,
+    nearMisses: sum('nearMisses') / sum('runs'), // in one run
     killers
   };
 }

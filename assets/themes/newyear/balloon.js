@@ -16,7 +16,7 @@
   ];
   const STRING = '#fff3dc';
 
-  Trap.newYearBalloon = ({ ctx, fill, line, box, dot, oval, at }, { clock }) => {
+  Trap.newYearBalloon = ({ ctx, fill, line, box, dot, oval, at, wideEye }, { clock }) => {
     const balloonOf = which => BALLOONS[(which ?? 0) % BALLOONS.length];
 
     function legs(walk, airborne, skids) {
@@ -105,13 +105,15 @@
       fill(color);
     }
 
-    function face(worry, airborne, happy, blinking) {
+    function face(worry, airborne, happy, blinking, shock) {
       const y = -11.4 - worry * 0.7,
         height = (2.2 + worry * 0.6) * (blinking ? 0.15 : 1);
-      for (const x of [1, 6.4]) {
-        oval(x, y, 1.6 + worry * 0.4, height, INK);
-        if (!blinking) dot(x + 0.6, y - 0.9, 0.65, WHITE);
-      }
+      if (shock > 0) [0.6, 7].forEach(x => wideEye(x, -12.4, shock));
+      else
+        for (const x of [1, 6.4]) {
+          oval(x, y, 1.6 + worry * 0.4, height, INK);
+          if (!blinking) dot(x + 0.6, y - 0.9, 0.65, WHITE);
+        }
       ctx.beginPath();
       if (happy) {
         ctx.arc(3.7, -8.2, 2, 0.15, Math.PI - 0.15);
@@ -132,7 +134,7 @@
           squash = 0,
           walk = 0,
           worry = 0,
-
+          shock = 0,
           vy = 0,
           spin = 0,
           lean = 0,
@@ -155,7 +157,7 @@
         const sway = airborne ? 0 : Math.sin(walk * 0.62) * 0.07;
         ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway + lean);
         rubber(balloonOf(which), flushed);
-        face(worry, airborne, happy, (clock() * 0.37 + x * 0.01) % 1 > 0.965);
+        face(Math.max(worry, shock), airborne, happy, (clock() * 0.37 + x * 0.01) % 1 > 0.965, shock);
       });
     }
 

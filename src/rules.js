@@ -30,7 +30,8 @@
     SNEEZE_DELAY = 24,
     PUSH_TIME = 16,
     FLOAT_TIME = 36;
-  const TOO_MANY_THROWS = 12; // then a runner that nobody helps gives up
+  const TOO_MANY_THROWS = 12, // then a runner that nobody helps gives up
+    NEAR_MISS = 3; // units between an egg and a trap that scare it
 
   // What a runner is made of. A balloon hangs in the air a little longer.
   const BODIES = {
@@ -350,6 +351,35 @@
     return touches(egg, gap, solid) && at < SHELF - 14 && egg.ride !== index;
   }
 
+  // How far an egg's edge is from what would break it.
+  function clearance(egg, trap, index) {
+    const at = trapAt(trap.kind, slotAt(trap.slot), egg.frames);
+    if (!ruleOf[trap.kind].solid || egg.ride === index || at >= SHELF - 14) return Infinity;
+    const { half, bottom, top } = solidAt(trap.kind, trap.slot, egg.frames),
+      along = Math.abs(egg.distance - at) - half,
+      up = Math.max(egg.height - top, bottom - egg.height - EGG_HEIGHT);
+    return Math.hypot(Math.max(0, along), Math.max(0, up));
+  }
+
+  // Watches an egg on one floor. Call the answer after every step: it says whether a trap missed the egg by a hair just
+  // now. For the face it makes, and for nothing else.
+  function missWatcher(traps) {
+    const NOT_YET = -1, // it has to be clear of a trap first, and is not when it gets off a train
+      before = traps.map(() => NOT_YET);
+    return egg => {
+      let isMissed = false;
+      traps.forEach((trap, index) => {
+        const last = before[index],
+          now = clearance(egg, trap, index),
+          isMiss = last !== NOT_YET && last < NEAR_MISS && now > last;
+        const isWatched = now < Infinity && (now >= NEAR_MISS || (last !== NOT_YET && !isMiss));
+        before[index] = isWatched ? now : NOT_YET;
+        isMissed ||= isMiss;
+      });
+      return isMissed;
+    };
+  }
+
   // Moves an egg on by one step. input is {pressed, held}. Answers 'run', 'exit' or {brokenBy: the trap's place on this
   // floor}.
   function step(egg, traps, input, events) {
@@ -405,6 +435,7 @@
     newEgg,
     canHop,
     step,
+    missWatcher,
     onFloor
   };
 })((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

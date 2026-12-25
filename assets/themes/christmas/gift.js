@@ -17,7 +17,7 @@
   const SKY = '#74b9f0',
     TOY_BROWN = '#c98a55';
 
-  Trap.christmasGift = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at }, clock) => {
+  Trap.christmasGift = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at, wideEye }, clock) => {
     const wrappingOf = which => WRAPPINGS[(which ?? 0) % WRAPPINGS.length];
 
     function legs(walk, airborne, skids) {
@@ -88,13 +88,15 @@
       fill(WHITE);
     }
 
-    function face(worry, airborne, happy, blinking) {
+    function face(worry, airborne, happy, blinking, shock) {
       const y = -7.4 - worry * 0.7,
         height = (2.2 + worry * 0.6) * (blinking ? 0.15 : 1);
-      for (const x of [0.8, 6.2]) {
-        oval(x, y, 1.6 + worry * 0.4, height, INK);
-        if (!blinking) dot(x + 0.6, y - 0.9, 0.65, WHITE);
-      }
+      if (shock > 0) [0.4, 6.8].forEach(x => wideEye(x, -8.4, shock));
+      else
+        for (const x of [0.8, 6.2]) {
+          oval(x, y, 1.6 + worry * 0.4, height, INK);
+          if (!blinking) dot(x + 0.6, y - 0.9, 0.65, WHITE);
+        }
       ctx.beginPath();
       if (happy) {
         ctx.arc(3.5, -4.4, 2, 0.15, Math.PI - 0.15);
@@ -115,7 +117,7 @@
           squash = 0,
           walk = 0,
           worry = 0,
-
+          shock = 0,
           vy = 0,
           spin = 0,
           lean = 0,
@@ -137,7 +139,7 @@
         const sway = airborne ? 0 : Math.sin(walk * 0.62) * 0.05;
         ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway + lean);
         wrappedBox(wrapping);
-        face(worry, airborne, happy, (clock() * 0.37 + x * 0.01) % 1 > 0.965);
+        face(Math.max(worry, shock), airborne, happy, (clock() * 0.37 + x * 0.01) % 1 > 0.965, shock);
         ctx.translate(-3 * open, -22 * open);
         ctx.rotate(-0.22 * open);
         lid(wrapping, flushed);

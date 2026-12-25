@@ -222,6 +222,7 @@
         spin: egg.backward ? clamp(state.spinFrames / 27, 0, 1) * TAU : 0,
         lean: state.lean,
         worry: state.worry,
+        shock: Math.min(1, swing(state.time - state.scaredAt, 0.7) * 2),
         which: whichEgg()
       });
     }

@@ -2,7 +2,7 @@
 // Short names for the canvas calls that drawing needs all the time.
 (function (Trap) {
   const { TAU, clamp } = Trap.math;
-  const { INK } = Trap.colors;
+  const { INK, WHITE } = Trap.colors;
 
   const CAPITALS = 0.742; // how tall a capital of Bowlby One is, for its size
 
@@ -46,8 +46,14 @@
       ctx.restore();
     };
 
-    // What more than one look needs, so that a skid reads the same in all of them.
+    // What more than one look needs, so that a scare or a skid reads the same in all of them.
     //
+    // An eye that is wide open. shock: 0 to 1, how wide.
+    const wideEye = (x, y, shock) => {
+      dot(x, y, 2 + shock * 2.4, INK);
+      dot(x, y, 1 + shock * 2.2, WHITE);
+      dot(x + 0.5, y, 1.7 - shock * 0.5, INK);
+    };
     // Behind a runner that skids, whose feet are at (x, y). They flicker with `steps`, any number that goes up.
     const speedLines = (x, y, facing, steps) => {
       for (let i = 0; i < 5; i++) {
@@ -133,6 +139,7 @@
       dot,
       oval,
       at,
+      wideEye,
       speedLines,
       stickyStrings,
       setFont,

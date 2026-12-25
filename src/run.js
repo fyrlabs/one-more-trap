@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // One run: an egg sets off, and what happens in each sixtieth of a second until it breaks or gets home.
 (function (Trap) {
-  const { TICK, FLOORS, newEgg, step, slotAt, onFloor } = Trap.rules;
+  const { TICK, FLOORS, newEgg, step, missWatcher, slotAt, onFloor } = Trap.rules;
   const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
   const { LOOKS } = Trap.looks;
   const { BOARD_LEFT } = Trap.layout;
@@ -27,6 +27,8 @@
   Trap.parts.run = game => {
     const { env, random, view, state, setMode, modeAge } = game;
 
+    let isMissed; // on the floor it is on, see missWatcher
+
     // What it is made of depends on the look.
     const newRunner = () => newEgg(LOOKS[game.lookName()].body);
 
@@ -46,7 +48,8 @@
         spinFrames: 0,
         squash: 0,
         squashSpeed: 0,
-        lean: 0
+        lean: 0,
+        scaredAt: -9
       });
       state.launchSince = state.time;
       setMode('run');
@@ -106,6 +109,7 @@
       if (--state.fallLeft > 0) return;
       state.floor++;
       Object.assign(state.egg, newRunner());
+      isMissed = missWatcher(onFloor(state.kitchen, state.floor));
       state.squash = SQUASH.drop;
       state.lean = 0;
       game.sounds.thud();
@@ -123,6 +127,7 @@
         result = step(egg, traps, { pressed, held }, events);
       if (egg.grounded) state.steps++;
       state.lean = leanOf(egg, state.lean);
+      if (isMissed(egg)) state.scaredAt = state.time;
       for (const event of events) show(event, traps[event.index]);
       if (state.spinFrames && egg.backward) state.spinFrames++;
       const isNear = trap => slotAt(trap.slot) > egg.distance && slotAt(trap.slot) - egg.distance < 62;

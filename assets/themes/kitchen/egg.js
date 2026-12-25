@@ -6,7 +6,7 @@
   const { INK, SHELL, FLUSHED, YOLK, WHITE } = Trap.colors;
 
   // clock(): the game's time in seconds.
-  Trap.kitchenEgg = ({ ctx, fill, line, box, dot, oval, at }, clock) => {
+  Trap.kitchenEgg = ({ ctx, fill, line, box, dot, oval, at, wideEye }, clock) => {
     function eggOutline() {
       ctx.beginPath();
       ctx.moveTo(0, -23);
@@ -47,7 +47,8 @@
       }
     }
 
-    function eggEyes(worry, blinking) {
+    function eggEyes(worry, blinking, shock) {
+      if (shock > 0) return [0.3, 7].forEach(x => wideEye(x, -12.6, shock));
       const y = -11.5 - worry,
         height = (2.5 + worry * 0.8) * (blinking ? 0.15 : 1);
       oval(1, y, 1.7 + worry * 0.5, height, INK);
@@ -58,10 +59,10 @@
     }
 
     // (x, y) is the underside. facing: 1 is right. walk: steps taken so far. squash: above 0 is taller, below 0 flatter.
-    // spin: how far around, in radians. worry: 0 to 1.
+    // spin: how far around, in radians. worry: 0 to 1. shock: 0 to 1, after something that missed it by a hair.
     // lean: in radians, above 0 is forward. skids: on butter. flushed: about to sneeze.
     function egg(x, y, pose = {}) {
-      const { facing = 1, scale = 1, squash = 0, walk = 0, worry = 0, vy = 0, spin = 0, lean = 0 } = pose,
+      const { facing = 1, scale = 1, squash = 0, walk = 0, worry = 0, shock = 0, vy = 0, spin = 0, lean = 0 } = pose,
         { airborne = false, happy = false, legs = true, flushed = false, skids = false } = pose;
       at(x, y, () => {
         ctx.scale(scale * facing, scale);
@@ -84,8 +85,8 @@
         ctx.clip();
         oval(-7, -1, 9, 7, 'rgba(240,170,120,.38)');
         ctx.restore();
-        eggEyes(worry, (clock() * 0.37 + x * 0.01) % 1 > 0.965);
-        eggMouth(worry, airborne, happy);
+        eggEyes(worry, (clock() * 0.37 + x * 0.01) % 1 > 0.965, shock);
+        eggMouth(Math.max(worry, shock), airborne, happy);
       });
     }
 

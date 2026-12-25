@@ -3,7 +3,7 @@ const assert = require('assert'),
   test = require('node:test');
 const { rules, looks, fairness, kitchens, layout, config } = require('./load.js');
 const { stage, autoplay, random } = require('./stage.js');
-const { getsThrough, pairsOf, keepsOldLinks } = require('./measure.js');
+const { walk, getsThrough, pairsOf, keepsOldLinks } = require('./measure.js');
 
 const PHONE = [390, 760],
   SHORT = [390, 722]; // no spare height, so everything is at its usual place
@@ -574,6 +574,41 @@ test('traps change each other, for better and for worse, in every look', () => {
   assert(!getsThrough(floor(null, null, null, chopper), 'egg'));
   assert(getsThrough(floor(null, syrup, null, chopper), 'egg'));
   assert(!getsThrough(floor(butter, syrup, null, chopper), 'egg'));
+});
+
+test('a runner looks shocked after a miss by a hair, whatever missed it', () => {
+  const { KIND, START, RUN_A_FRAME } = rules;
+  const scares = (traps, body, hop) => walk(traps, body, hop).nearMisses;
+  for (const { kinds, body } of Object.values(LOOKS))
+    for (const kind of kinds) {
+      const { solid, moves } = rules.ruleOf[kind],
+        trap = [{ floor: 0, slot: moves > 0 ? 0 : 2, kind }];
+      if (!solid) {
+        assert.strictEqual(scares(trap, body), 0, rules.TRAPS[kind]);
+        continue;
+      }
+      // Some hops get over it with room to spare, and some only just.
+      const seen = new Set();
+      for (let at = 0; at < 60; at++)
+        for (const hold of [5, 7, 9, 30]) {
+          const hop = { hopAt: START + at * RUN_A_FRAME, hold };
+          if (getsThrough(trap, body, hop)) seen.add(scares(trap, body, hop) > 0);
+        }
+      assert(seen.has(true), rules.TRAPS[kind]);
+      // What drops from the ceiling always comes down right in front of whoever hops over it.
+      if (!rules.FALLING.has(kind)) assert(seen.has(false), rules.TRAPS[kind]);
+    }
+
+  // In the game. Skidding out from under the cleaver is close, and it keeps its calm where nothing is near.
+  const run = (...floor) => {
+    const { game, state } = stage(...PHONE, { date: SUMMER });
+    state.kitchen = floor.map(([slot, id]) => ({ floor: 0, slot, kind: KIND[id] }));
+    game.launch();
+    for (let i = 0; i < 110 && state.floor < 1; i++) game.tick();
+    return state;
+  };
+  assert(run([1, 'butter'], [2, 'chopper']).scaredAt > 0);
+  assert(run([1, 'butter']).scaredAt < 0);
 });
 
 test('a runner leans back when it skids and into it when it is stuck, in every look', () => {
