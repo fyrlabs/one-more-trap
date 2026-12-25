@@ -237,6 +237,31 @@ test('what falls comes down fast, stays a moment, and goes back up slowly', () =
     }
 });
 
+test('honey stops a slide, and a slide lasts through a hop', () => {
+  const { KIND, newEgg, step } = rules;
+  const speeds = (traps, press) => {
+    const egg = newEgg(),
+      floor = traps.map(([slot, id]) => ({ floor: 0, slot, kind: KIND[id] })),
+      film = [];
+    for (let i = 0; i < 110; i++) {
+      const { distance } = egg;
+      if (step(egg, floor, { pressed: i === press, held: i >= press && i < press + 7 }) !== 'run') break;
+      film.push({ ...egg, speed: egg.distance - distance });
+    }
+    return film;
+  };
+  const wading = speeds([
+    [0, 'butter'],
+    [1, 'syrup']
+  ]).filter(({ stuck }) => stuck);
+  assert(wading.length > 20 && wading.every(({ slide, speed }) => !slide || speed < 3));
+  assert(wading.slice(1).every(({ slide }) => slide === 0));
+  // In the air nothing slows it down.
+  const inAir = speeds([[1, 'butter']], 50).filter(({ grounded }) => !grounded);
+  assert(inAir.length > 10);
+  assert(inAir.every(({ speed }) => Math.abs(speed - inAir[0].speed) < 0.01));
+});
+
 test('honey slows and holds, butter and ice speed up, and the runner leans to match', () => {
   const { KIND, RUN_A_FRAME } = rules;
   // How far a runner gets in one frame, right on top of a trap, and whether it can hop there.

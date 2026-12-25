@@ -47,7 +47,7 @@
     while (frames.length < LONGEST && egg.distance < MIDDLE + 96) {
       const events = [],
         gap = egg.distance - trapAt(kind, MIDDLE, egg.frames);
-      if (sinceHop < 0 && gap >= hopAt && egg.throws >= throws && egg.grounded && !egg.pushLeft) sinceHop = 0;
+      if (sinceHop < 0 && gap >= hopAt && egg.throws >= throws && egg.grounded) sinceHop = 0;
       const input = { pressed: sinceHop === 0, held: sinceHop >= 0 && sinceHop < hold },
         result = step(egg, traps, input, events);
       if (sinceHop >= 0) sinceHop++;

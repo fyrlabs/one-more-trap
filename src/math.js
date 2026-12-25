@@ -20,11 +20,11 @@
   const closeness = (gap, reach) => Math.max(0, 1 - Math.abs(gap) / reach);
 
   // How a runner holds itself, from one frame to the next. skids: its feet have slipped out from under it. When it hops off
-  // something slippery they stay out until it lands. lean: in radians, back when it skids, and into it when it is stuck.
+  // something slippery they stay out until it lands. lean: in radians, back when it skids, and into whatever slows it down.
   const UPRIGHT = { lean: 0, skids: false };
-  function postureOf({ slide, stuck, grounded, backward }, before) {
+  function postureOf({ slide, slowed, grounded, backward }, before) {
     const skids = grounded ? slide > 0 : before.skids && !backward,
-      lean = skids ? (grounded ? -0.42 : -0.62) : stuck ? 0.22 : 0;
+      lean = skids ? (grounded ? -0.42 : -0.62) : slowed ? 0.22 : 0;
     return { lean: lerp(before.lean, lean, 0.3), skids };
   }
 

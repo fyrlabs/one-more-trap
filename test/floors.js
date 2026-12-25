@@ -7,7 +7,7 @@ const { rules, looks, fairness } = require('./load.js');
 const { PLENTY, getsThrough, hopWindow, spareFrames, recordNow, recordFile } = require('./measure.js');
 
 const { TRAPS, KIND, SLOTS, TIMED } = rules;
-const LEAST_SPARE = 0, // frames between a runner that walks through and what falls
+const LEAST_SPARE = 2, // frames between a runner that walks through and what falls
   LEAST_WINDOW = 9; // frames in which one hop over a trap works, with a tap or a long press
 
 // 'forks > cleaver 01:x,0,0 02:...' as {name, cells: {'01': 'x,0,0', ...}}

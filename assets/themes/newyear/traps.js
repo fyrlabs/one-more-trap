@@ -121,8 +121,8 @@
     // A big cardboard star. It falls, bumps on the floor, and is reeled back up on its string.
     function fallingStar({ now, solid, sinceHit }) {
       const { bottom, since } = solid,
-        isUp = since < -4 || since >= 58,
-        turn = isUp || since < 13 ? 0 : since * 0.35;
+        isUp = since < -4 || since >= 53,
+        turn = isUp || since < 8 ? 0 : since * 0.35;
       ctx.beginPath();
       ctx.moveTo(0, -92);
       ctx.lineTo(0, -bottom - 20);
@@ -140,7 +140,7 @@
         dot(Math.cos(angle) * reach, -4 + Math.sin(angle) * reach * 0.7, 1.7, [YOLK, PINK, WHITE][i % 3]);
       }
       ctx.globalAlpha = 1;
-      const sway = isUp ? Math.sin(now * 1.9) * 0.08 : since >= 13 ? Math.sin(since * 0.3) * 0.12 : 0;
+      const sway = isUp ? Math.sin(now * 1.9) * 0.08 : since >= 11 ? Math.sin(since * 0.3) * 0.12 : 0;
       at(0, -bottom - 10.6, () => {
         ctx.rotate(sway + (bottom === 0 ? wobble(since / 60, 0.25) * 0.14 : 0) + wobble(sinceHit) * 0.1);
         starShape(0, 0.8, 11.6, 0.52);

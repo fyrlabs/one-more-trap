@@ -77,8 +77,8 @@
     function cleaver({ now, solid, sinceHit }) {
       const { bottom, since } = solid,
         isDown = bottom === 0,
-        isUp = since < -4 || since >= 58,
-        turn = isUp || since < 13 ? 0 : since * 0.35;
+        isUp = since < -4 || since >= 53,
+        turn = isUp || since < 8 ? 0 : since * 0.35;
       // The reel at the ceiling, with its handle.
       ctx.beginPath();
       ctx.moveTo(0, -92);
@@ -92,15 +92,15 @@
       });
       if (since >= 0 && since < 9)
         for (const side of [-1, 1])
-          for (const rise of [0, 1]) box(side * (14 + since * 0.8 + rise * 3) - 2.5, -3 - rise * 4, 5, 1.6, 0.8, CREAM);
+          for (const rise of [0, 1]) box(side * (13 + since * 0.8 + rise * 3) - 2.5, -3 - rise * 4, 5, 1.6, 0.8, CREAM);
       const sway = isDown || since < 0 ? Math.sin(now * 2.2) * (isUp ? 0.05 : 0) : Math.sin(since * 0.3) * 0.07;
       at(isUp ? Math.sin(now * 2.2) * 0.8 : 0, -bottom, () => {
         ctx.rotate(sway + (isDown ? wobble(since / 60, 0.25) * 0.12 : 0) + wobble(sinceHit) * 0.08);
         box(-3.6, -22, 7.2, 9, 2.6, RED);
         dot(0, -19.4, 1.1, CREAM);
-        box(-11.5, -14, 23, 12, 2.6, STEEL);
-        box(-11.5, -4.4, 23, 4.4, 1.2, WHITE);
-        dot(7, -10.4, 1.7, HOLE);
+        box(-10.5, -14, 21, 12, 2.6, STEEL);
+        box(-10.5, -4.4, 21, 4.4, 1.2, WHITE);
+        dot(6.4, -10.4, 1.7, HOLE);
       });
     }
 

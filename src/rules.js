@@ -28,10 +28,10 @@
     SHORTEST_HOLD = 4,
     SLIDE = 40,
     SNEEZE_DELAY = 24,
-    PUSH_TIME = 16,
     FLOAT_TIME = 36;
   const TOO_MANY_THROWS = 12, // then a runner that nobody helps gives up
-    NEAR_MISS = 3; // units between an egg and a trap that scare it
+    NEAR_MISS = 3, // units between an egg and a trap that scare it
+    NEAR_THUD = 40; // and to where something comes down beside it
 
   // What a runner is made of. A balloon hangs in the air a little longer.
   const BODIES = {
@@ -42,7 +42,7 @@
   // What comes down from the ceiling goes by a clock that starts when an egg lands on the floor, and is set so that one
   // that only walks gets there while it is down. An egg that was held up, sped up or thrown back on the way comes at
   // another moment, and may find it up. In frames, from when a walker gets there:
-  const FALL = { starts: -8, lands: -5, lifts: 5, clears: 10, isUp: 50, period: 76 };
+  const FALL = { half: 9.5, starts: -7, lands: -3, lifts: 4, clears: 8, isUp: 50, period: 76 };
 
   const slotAt = slot => 74 + 50 * slot;
 
@@ -54,23 +54,31 @@
     grounded: true,
     canShorten: false, // true while letting go still makes this hop shorter
     sinceHop: 0,
-    slide: 0, // frames of butter left
+    slide: 0, // frames of butter left, which only count on the shelf
     sneezeIn: 0, // frames until the sneeze
     fired: 0, // one bit for each trap on this floor that works only once and has
     backward: false,
     frames: 0, // since landing on this floor
     pressLeft: 0, // frames for which the last press still counts
-    stuck: false,
+    stuck: false, // it can't hop
+    slowed: false,
     ride: -1, // the place on this floor of the trap it rides on, until it is back on the shelf
-    pushLeft: 0, // frames of being pushed back
     floatLeft: 0, // frames of helium
-    throws: 0 // how often it was thrown or pushed back on this floor
+    throws: 0 // how often it was thrown back on this floor
   });
 
   function toss(egg, speed) {
     egg.vy = speed;
     egg.grounded = false;
     egg.canShorten = false;
+  }
+
+  // Back to where it came from, until it lands.
+  function throwBack(egg, speed) {
+    toss(egg, speed);
+    egg.backward = true;
+    egg.slide = 0;
+    egg.throws++;
   }
 
   // Where an egg has to be for a trap to notice it.
@@ -101,7 +109,7 @@
     let bottom = CLEAR * between(now, FALL.lifts, FALL.clears);
     if (now < FALL.lands) bottom = fallen(now, up);
     else if (now >= FALL.clears) bottom = CLEAR + (up - CLEAR) * pulled;
-    return { half: 13, bottom, top: bottom + TALL, since: now - FALL.lands };
+    return { half: FALL.half, bottom, top: bottom + TALL, since: now - FALL.lands };
   }
 
   // Breaks into a heap that melts, and a new one grows.
@@ -112,11 +120,11 @@
       since = now - FALL.lands;
     if (now < FALL.lands) {
       const bottom = fallen(now, CEILING - TALL);
-      return { half: 13, bottom, top: bottom + TALL, since };
+      return { half: FALL.half, bottom, top: bottom + TALL, since };
     }
     if (now < FALL.clears)
-      return { half: 13, bottom: 0, top: HEAP * (1 - between(now, FALL.lifts, FALL.clears)), since };
-    return { half: 13, bottom: CEILING - TALL * between(now, FALL.clears, FALL.isUp), top: CEILING, since };
+      return { half: FALL.half, bottom: 0, top: HEAP * (1 - between(now, FALL.lifts, FALL.clears)), since };
+    return { half: FALL.half, bottom: CEILING - TALL * between(now, FALL.clears, FALL.isUp), top: CEILING, since };
   }
 
   // Every trap, and all there is to it. Order matters: a trap's place in this list is part of the link format. Add new ones
@@ -148,7 +156,16 @@
       },
       says: 'slip'
     },
-    syrup: { near: 21, when: onShelf, pace: 0.5, holds: true, once: true, says: 'stick' },
+    // An egg that comes in sliding is stopped by it, too.
+    syrup: {
+      near: 21,
+      when: onShelf,
+      pace: 0.5,
+      holds: true,
+      once: true,
+      does: egg => (egg.slide = 0),
+      says: 'stick'
+    },
     pepper: {
       near: 14,
       when: egg => egg.height < 44,
@@ -159,16 +176,7 @@
     grater: { solid: { half: 12, bottom: 0, top: 37 } },
     mouse: { moves: ROLL, solid: { half: 12, bottom: 0, top: 13 } },
     // Throws an egg back, every time.
-    spatula: {
-      near: 12,
-      when: onShelf,
-      does(egg) {
-        toss(egg, SNEEZE);
-        egg.backward = true;
-        egg.throws++;
-      },
-      says: 'flip'
-    },
+    spatula: { near: 12, when: onShelf, does: egg => throwBack(egg, SNEEZE), says: 'flip' },
     lights: { near: [6, SHELF], when: anywhere, once: true, says: 'dark' },
     icicle: { solid: regrown, period: FALL.period, says: 'smash' },
     // Grows as it rolls.
@@ -181,7 +189,12 @@
     },
     // Hops fall short in it.
     storm: { near: 40, when: inAir, pace: 0.65, once: true, says: 'storm' },
-    train: { moves: ROLL, solid: { half: 13, bottom: 0, top: 12 }, roof: { half: 18, height: 16 }, says: 'board' },
+    train: {
+      moves: ROLL,
+      solid: { half: FALL.half, bottom: 0, top: 12 },
+      roof: { half: 18, height: 16 },
+      says: 'board'
+    },
     // Bounces an egg across. A press just before landing still counts as a hop of the player's own.
     dance: { near: 24, when: egg => onShelf(egg) && !egg.pressLeft, does: egg => toss(egg, 170), says: 'dance' },
     // Carries an egg up to the ceiling.
@@ -195,16 +208,8 @@
       says: 'float'
     },
     rocket: { moves: -235, waits: 14, solid: { half: 16, bottom: 5, top: 19 } },
-    // Rolls out and pushes an egg back.
-    blower: {
-      near: [44, 12],
-      when: egg => onShelf(egg) && !egg.pushLeft,
-      does(egg) {
-        egg.pushLeft = PUSH_TIME;
-        egg.throws++;
-      },
-      says: 'push'
-    }
+    // Rolls out and knocks an egg off its feet, every time.
+    blower: { near: [44, 12], when: onShelf, does: egg => throwBack(egg, 153), says: 'push' }
   };
   // Entries all get the same form, and so do solids. The fairness check looks at them millions of times, and that makes it
   // several times faster.
@@ -260,13 +265,13 @@
   const isHeld = (egg, traps) =>
     traps.some(trap => ruleOf[trap.kind].holds && notices(ruleOf[trap.kind], egg, gapTo(egg, trap)));
   // Can it hop now?
-  const canHop = (egg, traps) => egg.grounded && !egg.pushLeft && !isHeld(egg, traps);
+  const canHop = (egg, traps) => egg.grounded && !isHeld(egg, traps);
 
   function hopOrSneeze(egg, input, events) {
     if (input.pressed) egg.pressLeft = EARLY_PRESS;
     else if (egg.pressLeft > 0) egg.pressLeft--;
     if (input.pressed && egg.stuck) events?.push({ type: 'strain' });
-    if (egg.pressLeft > 0 && egg.grounded && !egg.pushLeft && !egg.stuck) {
+    if (egg.pressLeft > 0 && egg.grounded && !egg.stuck) {
       toss(egg, egg.hop);
       egg.canShorten = true;
       egg.sinceHop = 0;
@@ -285,16 +290,15 @@
   }
 
   function speedOf(egg, traps, pace) {
-    if (egg.backward || egg.pushLeft > 0) return -BACKWARD;
+    if (egg.backward) return -BACKWARD;
     if (egg.ride >= 0 && egg.grounded) return ruleOf[traps[egg.ride].kind].moves;
     return RUN * (egg.slide > 0 ? 1.5 : 1) * pace;
   }
 
   function moveAlong(egg, speed) {
     egg.distance += speed * TICK;
-    if (egg.pushLeft > 0) egg.pushLeft--;
     egg.distance = Math.max(9, Math.min(SHELF - 12, egg.distance));
-    if (egg.slide > 0) egg.slide--;
+    if (egg.slide > 0 && egg.grounded) egg.slide--;
   }
 
   function fly(egg) {
@@ -357,6 +361,12 @@
     return Math.hypot(Math.max(0, along), Math.max(0, up));
   }
 
+  const landsBeside = (egg, trap) => {
+    if (!TIMED.has(trap.kind)) return false;
+    const { since } = solidAt(trap.kind, trap.slot, egg.frames);
+    return since >= 0 && since < 1 && Math.abs(gapTo(egg, trap)) < NEAR_THUD;
+  };
+
   // Watches an egg on one floor. Call the answer after every step: it says whether a trap missed the egg by a hair just
   // now. For the face it makes, and for nothing else.
   function missWatcher(traps) {
@@ -370,7 +380,7 @@
           isMiss = last !== NOT_YET && last < NEAR_MISS && now > last;
         const isWatched = now < Infinity && (now >= NEAR_MISS || (last !== NOT_YET && !isMiss));
         before[index] = isWatched ? now : NOT_YET;
-        isMissed ||= isMiss;
+        isMissed ||= isMiss || landsBeside(egg, trap);
       });
       return isMissed;
     };
@@ -388,6 +398,7 @@
       pace *= rule.pace;
       egg.stuck ||= rule.holds;
     }
+    egg.slowed = pace < 1;
     hopOrSneeze(egg, input, events);
     moveAlong(egg, speedOf(egg, traps, pace));
     if (egg.ride >= 0 && egg.grounded && egg.distance >= EDGE) toss(egg, 0); // off the end of the shelf
