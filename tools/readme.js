@@ -4,7 +4,7 @@
 const fs = require('fs'),
   path = require('path');
 const { GifEncoder } = require('@napi-rs/canvas');
-const { rules, kitchens, colors } = require('../test/load.js');
+const { config, rules, looks, kitchens, colors } = require('../test/load.js');
 const { stage, autoplay } = require('../test/stage.js');
 
 const WIDTH = 390,
@@ -19,8 +19,9 @@ const save = (name, data) => fs.writeFileSync(path.join(DOCS, name), data);
 
 // Plays a ready-made kitchen until three traps are on offer, or until `stop` says so.
 function play(traps, seed, date, stop) {
-  const ALL = 'abcdefghijkl', // this player knows every trap
+  const ALL = rules.TRAPS.map((_, kind) => String.fromCharCode(97 + kind)).join(''), // this player knows every trap
     saved = { met: ALL, used: ALL, best: '14' },
+    look = config.lookOn(date) || 'kitchen',
     played = stage(WIDTH, HEIGHT, { saved, date }),
     { game, state } = played,
     player = autoplay(played);
@@ -28,8 +29,8 @@ function play(traps, seed, date, stop) {
     player();
     game.tick();
   };
-  const code = kitchens.encode(kitchens.readyMade(traps, kitchens.seeded(seed), 6));
-  game.restore({ code, kind: 'free', eggs: 6, top: traps, log: [0] });
+  const code = kitchens.encode(kitchens.readyMade(traps, kitchens.seeded(seed), { slack: 6, look }));
+  game.restore({ look, code, kind: 'free', eggs: 6, top: traps, log: [0] });
   game.tick();
   game.press();
   game.release();
@@ -45,28 +46,41 @@ function drawTraps(name, date) {
     { brush } = game,
     theme = game.theme();
   state.time = 2.4;
-  rules.TRAPS.forEach((id, kind) =>
-    brush.at((kind % COLUMNS) * CELL.width, Math.floor(kind / COLUMNS) * CELL.height, () => {
+  looks.LOOKS[game.lookName()].kinds.forEach((kind, i) =>
+    brush.at((i % COLUMNS) * CELL.width, Math.floor(i / COLUMNS) * CELL.height, () => {
       brush.box(0, 0, CELL.width, CELL.height, 0, theme.colors.frame);
       brush.box(4, 4, CELL.width - 8, CELL.floor - 4, 8, theme.colors.walls[1]);
       brush.at(CELL.width / 2, CELL.floor, () => {
         brush.ctx.scale(CELL.scale, CELL.scale);
         game.drawTrapAt(kind, { now: 2.4 });
-        theme.runner(-50, 0, { which: kind % 6 });
+        theme.runner(-50, 0, { which: i % 6 });
       });
-      brush.text(theme.words.traps[id].name, CELL.width / 2, CELL.floor + 23, 25);
+      brush.text(theme.words.traps[rules.TRAPS[kind]].name, CELL.width / 2, CELL.floor + 23, 25);
     })
   );
   save(name, canvas.toBuffer('image/png'));
 }
 
-// The clip: an egg lands in the bowl, a rolling pin is picked and put on the top floor, and it breaks the next egg.
-// Answers its frames, or nothing when no rolling pin was on offer.
-function filmClip(date) {
-  const SLOT = 2,
-    PIN = rules.KIND.pin,
-    SHUTTER = 9; // frames
-  const played = play(6, 13, date, ({ floor, fallLeft, egg }) => floor === 2 && !fallLeft && egg.distance > 40),
+const SLOT = 2; // on the top floor, for the trap that the clip adds
+
+// Does an egg that nobody helps get as far as the new trap, and does that break it?
+function suits(kitchen, kind, body) {
+  const traps = rules.onFloor(kitchen, 0),
+    egg = rules.newEgg(body);
+  if (traps.some(trap => trap.slot === SLOT)) return false;
+  traps.push({ floor: 0, slot: SLOT, kind });
+  for (let i = 0; i < 400; i++) {
+    const { brokenBy } = rules.step(egg, traps, { pressed: false, held: false });
+    if (brokenBy !== undefined) return brokenBy === traps.length - 1;
+  }
+  return false;
+}
+
+// The clip: an egg lands in the bowl, a trap of this kind is picked and put on the top floor, and it breaks the next egg.
+// Answers its frames, or nothing when that trap was not on offer.
+function filmClip(date, kind, seed) {
+  const SHUTTER = 9; // frames
+  const played = play(6, seed, date, ({ floor, fallLeft, egg }) => floor === 2 && !fallLeft && egg.distance > 40),
     { game, state, canvas } = played,
     { view } = game,
     ctx = canvas.getContext('2d'),
@@ -124,8 +138,9 @@ function filmClip(date) {
   film(SHUTTER / FPS, { shutter: i => i / SHUTTER });
   const opening = frames.splice(0); // goes last, so that the clip's first picture shows the game
   film(9, { stop: () => state.mode === 'pick' });
-  const offer = state.offered.indexOf(PIN);
+  const offer = state.offered.indexOf(kind);
   if (offer < 0) return;
+  if (!state.spotsFor[offer].some(({ floor, slot, state }) => !floor && slot === SLOT && state === 'open')) return;
   film(1.6);
   tap(305, HEIGHT - 408 + 50 + offer * 113 + 52);
   film(0.8);
@@ -133,7 +148,6 @@ function filmClip(date) {
   const { tick } = game; // nobody hops from here on
   film(2, { tick, stop: () => state.mode === 'run' });
   film(5, { tick, stop: () => state.mode !== 'run' });
-  if (state.killer?.kind !== PIN) throw new Error('The wrong trap got the egg');
   film(0.15, { tick });
   film(SHUTTER / FPS, { tick, shutter: i => 1 - (i + 1) / SHUTTER });
   return [...frames, ...opening];
@@ -195,14 +209,18 @@ function saveClip(name, frames) {
   console.log(`${name}: ${frames.length / FPS} seconds, ${Math.round(data.length / 1024)} KB`);
 }
 
-for (const [look, date] of [
-  ['kitchen', EVERYDAY],
-  ['christmas', CHRISTMAS],
-  ['newyear', NEW_YEAR]
+for (const [look, date, id] of [
+  ['kitchen', EVERYDAY, 'pin'],
+  ['christmas', CHRISTMAS, 'icicle'],
+  ['newyear', NEW_YEAR, 'pin']
 ]) {
   if (process.argv[2] && process.argv[2] !== look) continue;
   drawTraps(`traps-${look}.png`, date);
-  let frames;
-  while (!frames) frames = filmClip(date); // the three traps on offer are random, so this can take a few tries
-  saveClip(`clip-${look}.gif`, frames);
+  const kind = rules.KIND[id];
+  // What is on offer is random, so this can take a few tries.
+  for (let seed = 13, frames; !frames; seed++) {
+    const kitchen = kitchens.readyMade(6, kitchens.seeded(seed), { slack: 6, look });
+    if (suits(kitchen, kind, looks.LOOKS[look].body)) frames = filmClip(date, kind, seed);
+    if (frames) saveClip(`clip-${look}.gif`, frames);
+  }
 }

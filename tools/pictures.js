@@ -9,8 +9,8 @@ const save = (canvas, name) => fs.writeFileSync(path.join(__dirname, '../assets'
 
 function drawPreview() {
   const RATIO = 3,
-    code = kitchens.encode(kitchens.readyMade(13, kitchens.seeded(11), 6)),
-    played = stage(390, 760, { hash: '#h-' + code, ratio: RATIO, date: EVERYDAY }),
+    code = kitchens.encode(kitchens.readyMade(13, kitchens.seeded(11), { slack: 6 })),
+    played = stage(390, 760, { hash: '#k-' + code, ratio: RATIO, date: EVERYDAY }),
     { game, state } = played,
     player = autoplay(played);
   game.tick();
