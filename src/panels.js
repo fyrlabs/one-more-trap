@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // The panels that open over the game: how to play, about and terms. Settings has its own file.
 (function (Trap) {
-  const { TRAPS } = Trap.rules;
+  const { ruleOf, solidAt } = Trap.rules;
   const { LOOKS } = Trap.looks;
   const { WIDTH } = Trap.layout;
   const { INK, CREAM, SHADE } = Trap.colors;
@@ -116,8 +116,10 @@
 
     // How to play, with every trap this player has met.
     function drawHelp() {
-      const y = drawEmptyPanel(10, 370, 588),
-        { kinds } = LOOKS[game.lookName()],
+      const { kinds } = LOOKS[game.lookName()],
+        ROW = 66,
+        height = 192 + Math.ceil(kinds.length / 2) * ROW,
+        y = drawEmptyPanel(10, 370, height),
         met = kinds.filter(kind => game.knows('met', kind)).length;
       title('How to play', MIDDLE, y + 30, 22);
       [
@@ -127,8 +129,8 @@
         `Then send your ${words().place} to a friend.`
       ].forEach((words, i) => thinLine(words, MIDDLE, y + 62 + i * 22, 15, 346));
       text(`Traps you've met: ${met} of ${kinds.length}`, MIDDLE, y + 160, 16);
-      kinds.forEach((kind, i) => drawTrapCard(kind, 20 + (i % 2) * 178, y + 178 + Math.floor(i / 2) * 66));
-      addPanelButtons(10, y, 370, 588);
+      kinds.forEach((kind, i) => drawTrapCard(kind, 20 + (i % 2) * 178, y + 178 + Math.floor(i / 2) * ROW));
+      addPanelButtons(10, y, 370, height);
     }
 
     function drawTrapCard(kind, x, y) {
@@ -150,8 +152,8 @@
     }
 
     function drawTrapPicture(kind, x, y) {
-      const hangs = ['icicle', 'cleaver'].includes(TRAPS[kind]),
-        isTall = TRAPS[kind] === 'lights';
+      const hangs = ruleOf[kind].solid && solidAt(kind, 0, 0).bottom > 40,
+        isTall = ruleOf[kind].says === 'dark';
       ctx.save();
       roundRect(x, y, 48, 48, 7);
       ctx.clip();

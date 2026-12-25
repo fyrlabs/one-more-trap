@@ -17,8 +17,6 @@
     EARLY_PRESS = 7, // a press longer than this before landing is ignored
     BITS_GRAVITY = 1050,
     PUFF = 'rgba(255,243,220,.55)';
-  // What throws a runner up, so that it stretches.
-  const LAUNCHES = new Set(['hop', 'sneeze', 'toast', 'flip', 'dance', 'float']);
   // Modes in which the next offer is worked out.
   const LOOK_AHEAD = new Set(['run', 'dead', 'won', 'back']);
   // How an egg is squashed or stretched when something happens to it. It springs back by itself.
@@ -122,13 +120,14 @@
         events = [];
       state.sincePress = pressed ? 0 : state.sincePress + 1;
       state.pressed = false;
-      state.eggBefore = { distance: egg.distance, height: egg.height };
+      state.eggBefore = { distance: egg.distance, height: egg.height, vy: egg.vy };
       const held = state.holding || state.sincePress < TAP_HOLD,
         result = step(egg, traps, { pressed, held }, events);
       if (egg.grounded) state.steps++;
       state.posture = postureOf(egg, state.posture);
       if (isMissed(egg)) state.scaredAt = state.time;
       for (const event of events) show(event, traps[event.index]);
+      if (!egg.grounded && egg.vy > state.eggBefore.vy) state.squash = SQUASH.launch; // something threw it up
       if (state.spinFrames && egg.backward) state.spinFrames++;
       const isNear = trap => slotAt(trap.slot) > egg.distance && slotAt(trap.slot) - egg.distance < 62;
       state.worry = lerp(state.worry, traps.some(isNear) ? 1 : 0, 0.25);
@@ -145,7 +144,7 @@
         state.spinFrames = 0;
         state.squash = SQUASH.thud;
         puff();
-      } else if (LAUNCHES.has(type)) state.squash = SQUASH.launch;
+      }
       if (type === 'flip') state.spinFrames = 1;
       if (type === 'strain') {
         state.tuggedAt = state.time;

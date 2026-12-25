@@ -19,7 +19,17 @@ const TRAPS = `
     roller: { moves: -60, solid: { half: 10, bottom: 0, top: 12 } },
     cart: { moves: 90, solid: { half: 12, bottom: 0, top: 10 }, roof: { half: 18, height: 14 }, says: 'board' },
     // A wind that holds back whoever flies through it.
-    fan: { near: 30, when: inAir, pace: 0.7, once: true, says: 'storm' }`,
+    fan: { near: 30, when: inAir, pace: 0.7, once: true, says: 'storm' },
+    // Hangs from the ceiling and dips down, to a beat of its own.
+    pan: {
+      solid(middle, frames) {
+        const bottom = 60 - 60 * Math.sin(((frames % 70) / 70) * Math.PI) ** 12;
+        return { half: 30, bottom, top: bottom + 18, since: -1 };
+      },
+      period: 70
+    },
+    belt: { near: 20, when: onShelf, pace: 1.6 },
+    boot: { near: 12, when: onShelf, does: egg => toss(egg, 360), says: 'hop' }`,
   NAMES = [...TRAPS.matchAll(/^ {4}(\w+): \{/gm)].map(([, name]) => name);
 
 function withMoonLook() {
@@ -49,8 +59,9 @@ function withMoonLook() {
     return {
       ...theme,
       traps: forEach(name => pose => {
-        drawn[name] = (drawn[name] || 0) + 1;
-        brush.box(-10, -20 - ((pose.now * 10) % 5), 20, 20, 2, '#334455');
+        drawn[name] = pose;
+        const { half = 10, bottom = 0, top = 6 } = pose.solid || {};
+        brush.box(-half, -top - ((pose.now * 10) % 3), half * 2, top - bottom, 2, '#334455');
       }),
       words: {
         ...theme.words,
@@ -77,7 +88,7 @@ test('a made-up look with made-up traps plays from the first round to a link and
   );
   start(played);
   const offered = new Set(state.kitchen.map(({ kind }) => kind));
-  for (let round = 0; round < 8; round++) {
+  for (let round = 0; round < 10; round++) {
     playUntil(played, 'pick', player);
     state.offered.forEach(kind => offered.add(kind));
     for (let i = 0; i < 40; i++) game.tick();
@@ -97,6 +108,9 @@ test('a made-up look with made-up traps plays from the first round to a link and
   playUntil(played, 'pick', player);
   assert.strictEqual(state.eggs, 6, 'a floor that is offered can be beaten');
   assert.deepStrictEqual(Object.keys(drawn).sort(), [...NAMES].sort());
+
+  // Every drawing hears where the solid part is, and nothing else decides that.
+  for (const name of NAMES) assert.strictEqual(!!drawn[name].solid, !!rules.ruleOf[rules.KIND[name]].solid, name);
 
   const link = game.message().link,
     code = kitchens.encode(state.kitchen);
@@ -124,4 +138,41 @@ test('made-up traps have cards that move, and a place in How to play', () => {
   game.pressKey('?');
   game.draw();
   assert.strictEqual(state.panel, 'help');
+});
+
+test('there is room in a link for many more traps', () => {
+  const { version } = withMoonLook(),
+    { rules, kitchens } = version,
+    last = rules.TRAPS.length - 1,
+    kitchen = [{ floor: 0, slot: 2, kind: last }];
+  assert(last > 26, 'more kinds than one alphabet');
+  assert.deepStrictEqual(kitchens.decode(kitchens.encode(kitchen), 'moon'), kitchen);
+});
+
+test('a solver that looks ahead knows about a trap that keeps time', () => {
+  // A pan that dips to its own beat: what the planner says about a floor is what happens on it.
+  const { version } = withMoonLook(),
+    { rules, fairness } = version,
+    { newEgg, step, KIND } = rules;
+  for (const other of ['anvil', 'belt', 'boot', 'pendulum'])
+    for (let slot = 0; slot < rules.SLOTS; slot++) {
+      const traps = [
+        { floor: 0, slot, kind: KIND.pan },
+        { floor: 0, slot: (slot + 2) % rules.SLOTS, kind: KIND[other] }
+      ].sort((one, two) => one.slot - two.slot);
+      const { plan } = fairness.planner(traps, 5),
+        egg = newEgg('robot');
+      if (!plan(egg).ok) continue;
+      let result = 'run',
+        next = plan({ ...egg }),
+        hold = 0;
+      for (let i = 0; i < 900 && result === 'run'; i++) {
+        const pressed = !next.free && next.wait-- === 0;
+        if (pressed) hold = next.hold;
+        const wasUp = !egg.grounded;
+        result = step(egg, traps, { pressed, held: hold-- > 0 });
+        if (wasUp && egg.grounded && result === 'run') next = plan({ ...egg });
+      }
+      assert.strictEqual(result, 'exit', `${other} and a pan in spot ${slot + 1}`);
+    }
 });

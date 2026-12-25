@@ -5,7 +5,7 @@ const assert = require('assert'),
 const { load, rules, looks } = require('./load.js');
 const { stage } = require('./stage.js');
 const { randomFrom } = require('./random.js');
-const { PHONE, DAYS } = require('./helpers.js');
+const { PHONE, DAYS, onOneFloor } = require('./helpers.js');
 
 const { TRAPS, SLOTS, FLOORS, SHELF, CEILING, newEgg, step, onFloor } = rules;
 const { LOOKS } = looks;
@@ -81,7 +81,11 @@ test('it makes no difference which trap was placed first', () => {
     if (!trap) continue;
     const { kind, floor, slot } = trap,
       answer = (fairness, kitchen) => fairness.of(look).spot(kitchen, kind, floor, slot);
-    assert.strictEqual(answer(first, traps), answer(second, [...traps].reverse()), `${look}: ${inWords([trap, ...traps])}`);
+    assert.strictEqual(
+      answer(first, traps),
+      answer(second, [...traps].reverse()),
+      `${look}: ${inWords([trap, ...traps])}`
+    );
   }
 });
 
@@ -166,7 +170,7 @@ test('what is drawn is where the rules say it is, and nothing dangerous is invis
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.setTransform(ZOOM, 0, 0, ZOOM, (WIDTH / 2) * ZOOM, SHELF_Y * ZOOM);
-        game.drawTrapAt(kind, { now: 3.3, frames, fall: rules.FALLING.has(kind) && solid });
+        game.drawTrapAt(kind, { now: 3.3, frames, solid });
         const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const isDrawn = (x, height) =>
           data[(Math.round((SHELF_Y - height) * ZOOM) * canvas.width + Math.round((x + WIDTH / 2) * ZOOM)) * 4 + 3] >
@@ -176,7 +180,7 @@ test('what is drawn is where the rules say it is, and nothing dangerous is invis
           for (let x = -60; x <= 60; x += 0.5) {
             if (!isDrawn(x, height)) continue;
             if (height < top) [left, right] = [Math.min(left, x), Math.max(right, x)];
-            if (Math.abs(x) < half && (height < top + LOOSE || !rules.FALLING.has(kind)))
+            if (Math.abs(x) < half && (height < top + LOOSE || !rules.TIMED.has(kind)))
               highest = Math.max(highest, height);
           }
         const what = `${look}: ${TRAPS[kind]} at frame ${frames}, drawn from ${left} to ${right} and up to ${highest}`;
@@ -184,4 +188,23 @@ test('what is drawn is where the rules say it is, and nothing dangerous is invis
         assert(left > -half - LOOSE && right < half + LOOSE && highest <= top + LOOSE, `${what}: too big`);
       }
   }
+});
+
+test('a trap that travels is drawn where it hits', () => {
+  for (const [look, date] of Object.entries(DAYS))
+    for (const kind of LOOKS[look].kinds.filter(kind => rules.MOVING.has(kind))) {
+      const { game, state } = onOneFloor(date, [rules.ruleOf[kind].moves > 0 ? 0 : 4, TRAPS[kind]]),
+        { traps } = game.theme(),
+        { ctx } = game.brush,
+        slot = state.kitchen[0].slot;
+      let drawnAt = null;
+      traps[TRAPS[kind]] = () => (drawnAt = ctx.getTransform().e / game.view.ratio / game.view.scale + game.view.left);
+      for (let i = 0; i < 50; i++) {
+        game.tick();
+        if (state.mode !== 'run') break; // a hit shakes the picture
+        game.draw(1);
+        const at = game.view.alongX(0, rules.trapAt(kind, rules.slotAt(slot), state.egg.frames));
+        assert(Math.abs(drawnAt - at) < 1, `${look}: ${TRAPS[kind]} drawn at ${drawnAt}, not ${at}`);
+      }
+    }
 });

@@ -16,8 +16,7 @@
     EDGE = 298, // where the shelf ends and the egg drops
     START = 22, // where an egg lands
     CEILING = 94,
-    EGG_HEIGHT = 25,
-    WIDEST = 24; // half the width of the widest trap
+    EGG_HEIGHT = 25;
   // Speeds, in units a second.
   const RUN = 158,
     BACKWARD = 170,
@@ -79,8 +78,6 @@
     inAir = egg => !egg.grounded,
     anywhere = () => true;
 
-  const snowballSize = frames => Math.min(16, 7 + 8 * TICK * frames);
-
   const between = (now, from, to) => Math.max(0, Math.min(1, (now - from) / (to - from)));
 
   // `now` on that clock. It hangs still until its first fall.
@@ -127,17 +124,18 @@
   // beat.
   //
   // solid: the part that breaks an egg on touch, {half, bottom, top}: half its width, and where it starts and ends above
-  //   the shelf. A function of (middle, frames) when that changes. `since`: frames since it hit the shelf.
+  //   the shelf. A function of (middle, frames) when that changes. `since`: frames since it hit the shelf. period: the frames
+  //   after which it does the same again, if it does.
   // moves: how fast it travels, less than 0 toward the egg. waits: frames before it sets off.
   // roof: {half, height} of a place to land on. The egg then goes where the trap goes.
   // near: how far from its middle it works, or [before, behind]. when: which eggs it notices.
   // does: what it does to such an egg. Answering false means nothing this time. once: only to the first.
-  // pace: an egg that is near goes this much slower. holds: and can't hop.
+  // pace: how fast an egg goes that is near, with 1 as usual. holds: true if that egg can't hop.
   // says: what the game shows and plays.
   const RULES = {
     forks: { solid: { half: 12, bottom: 0, top: 15 } },
     burner: { solid: { half: 24, bottom: 0, top: 4 } },
-    cleaver: { solid: reeled, says: 'chop' },
+    cleaver: { solid: reeled, period: FALL.period, says: 'chop' },
     toaster: { near: 12, when: onShelf, does: egg => toss(egg, 450), says: 'toast' },
     pin: { moves: -ROLL, solid: { half: 12, bottom: 0, top: 14 } },
     butter: {
@@ -172,12 +170,12 @@
       says: 'flip'
     },
     lights: { near: [6, SHELF], when: anywhere, once: true, says: 'dark' },
-    icicle: { solid: regrown, says: 'smash' },
+    icicle: { solid: regrown, period: FALL.period, says: 'smash' },
     // Grows as it rolls.
     snowball: {
       moves: -ROLL,
       solid(middle, frames) {
-        const size = snowballSize(frames);
+        const size = Math.min(16, 7 + 8 * TICK * frames);
         return { half: size + 3, bottom: 0, top: size * 1.6 };
       }
     },
@@ -212,6 +210,7 @@
   // several times faster.
   const PLAIN = {
     solid: null,
+    period: 0,
     moves: 0,
     waits: 0,
     roof: null,
@@ -228,15 +227,18 @@
     ruleOf = TRAPS.map(id => ({ ...PLAIN, ...RULES[id] }));
   const kindsThat = test => new Set(ruleOf.flatMap((rule, kind) => (test(rule) ? kind : [])));
   // Soft traps change how an egg goes, and never break one on their own.
-  const SOFT = kindsThat(({ solid, does, pace }) => !solid && (does || pace < 1)),
+  const SOFT = kindsThat(({ solid, does, pace }) => !solid && (does || pace !== 1)),
     MOVING = kindsThat(({ moves }) => moves),
-    FALLING = kindsThat(({ solid }) => solid === reeled || solid === regrown);
+    // These stay where they are and go by a clock that starts when an egg lands on their floor.
+    TIMED = kindsThat(({ solid, moves }) => typeof solid === 'function' && !moves);
 
   // How far along the floor a trap is by now, and what of it is solid.
   function trapAt(kind, middle, frames) {
     const { moves, waits } = ruleOf[kind];
     return moves ? middle + moves * TICK * Math.max(0, frames - waits) : middle;
   }
+  // What has rolled off the shelf hurts nobody, and isn't drawn.
+  const isGone = (kind, at) => MOVING.has(kind) && (at < 12 || at >= SHELF - 14);
   const solidOf = ({ half, bottom, top, since = -1 }) => ({ half, bottom, top, since });
   solidOf({ half: 0.5, bottom: 0.5, top: 0.5, since: 0.5 }); // tells Chrome that whole numbers are not all there is
   const solids = TRAPS.map(() => Array.from({ length: SLOTS }, () => [])); // kept, for the same reason
@@ -339,17 +341,16 @@
       if (rule.does?.(egg) !== false) events?.push({ type: rule.says, index });
       if (egg.throws > TOO_MANY_THROWS) return true;
     }
-    if (!rule.solid || (!events && Math.abs(gap) > WIDEST)) return false;
+    if (!rule.solid) return false;
     const solid = solidAt(trap.kind, trap.slot, egg.frames);
     if (solid.since >= 0 && solid.since < 1) events?.push({ type: rule.says, index });
-    // What has rolled off the shelf is gone, and nothing hurts the egg that rides on it.
-    return touches(egg, gap, solid) && at < SHELF - 14 && egg.ride !== index;
+    return touches(egg, gap, solid) && egg.ride !== index && !isGone(trap.kind, at);
   }
 
   // How far an egg's edge is from what would break it.
   function clearance(egg, trap, index) {
     const at = trapAt(trap.kind, slotAt(trap.slot), egg.frames);
-    if (!ruleOf[trap.kind].solid || egg.ride === index || at >= SHELF - 14) return Infinity;
+    if (!ruleOf[trap.kind].solid || egg.ride === index || isGone(trap.kind, at)) return Infinity;
     const { half, bottom, top } = solidAt(trap.kind, trap.slot, egg.frames),
       along = Math.abs(egg.distance - at) - half,
       up = Math.max(egg.height - top, bottom - egg.height - EGG_HEIGHT);
@@ -422,13 +423,11 @@
     ruleOf,
     SOFT,
     MOVING,
-    FALLING,
-    PERIOD: FALL.period,
-    TRAIN_ROOF: RULES.train.roof.height,
+    TIMED,
     slotAt,
     trapAt,
     solidAt,
-    snowballSize,
+    isGone,
     newEgg,
     canHop,
     step,

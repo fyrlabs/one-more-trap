@@ -4,7 +4,6 @@
 // and src/rules.js for the rule. What a player sees has to be what the gift hits, so keep to those sizes.
 (function (Trap) {
   const { TAU, clamp, swing, wobble, closeness } = Trap.math;
-  const { snowballSize, TRAIN_ROOF } = Trap.rules;
   const { INK, CREAM, STEEL, STEEL_DARK, YOLK, RED, PINE, WOOD, WHITE } = Trap.colors;
 
   const ICE = '#a9e1f7',
@@ -16,6 +15,8 @@
     COAL = '#2a2024',
     PINE_LIGHT = '#35b57c',
     BULBS = [YOLK, '#ff9db4', '#74b9f0', '#7fe0a8'];
+  const { ruleOf, KIND } = Trap.rules,
+    ROOF = ruleOf[KIND.train].roof.height;
 
   Trap.christmasTraps = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at, stickyStrings }) => {
     // Three prickly leaves and berries. Low: a short hop clears them.
@@ -102,8 +103,8 @@
     }
 
     // Falls, breaks into a small heap that melts, and a new one grows. A crack in the shelf shows where it lands.
-    function icicle({ now, fall, sinceHit }) {
-      const { bottom, top, since } = fall;
+    function icicle({ now, solid, sinceHit }) {
+      const { bottom, top, since } = solid;
       ctx.beginPath();
       ctx.moveTo(-8, 0.4);
       for (const [x, y] of [
@@ -219,8 +220,8 @@
     }
 
     // Rolls toward the gift and picks up snow on its way, so a gift that waits for it meets a big one.
-    function snowball({ frames, facing, now, sinceHit }) {
-      const size = snowballSize(frames),
+    function snowball({ frames, solid, facing, now, sinceHit }) {
+      const size = solid.half - 3,
         scale = size / 8.3;
       if (frames > 0)
         for (let i = 0; i < 5; i++) {
@@ -438,16 +439,15 @@
 
     // Drives off in the same direction as the gift. Its roof is flat, and a gift that lands on it rides along.
     // It whistles when the gift is right behind it.
-    function toyTrain({ now, frames, facing, gap, height, sinceHit }) {
+    function toyTrain({ now, frames, facing, gap, isRidden, sinceHit }) {
       const isGoing = frames > 0,
         turn = frames * 0.35,
-        rides = Math.abs(gap) < 19 && height === TRAIN_ROOF,
-        behind = (gap < 0 && gap > -48 && !rides) || sinceHit < 0.6;
+        behind = (gap < 0 && gap > -48 && !isRidden) || sinceHit < 0.6;
       ctx.scale(facing, 1);
       for (let i = 0; i < 4; i++) {
         const age = (now * 1.1 + i / 4) % 1;
         ctx.globalAlpha = 0.7 * (1 - age);
-        dot(17.5 - age * (isGoing ? 24 : 5), -19 - age * 12, 1.6 + age * (rides ? 3.4 : 2.2), WHITE);
+        dot(17.5 - age * (isGoing ? 24 : 5), -19 - age * 12, 1.6 + age * (isRidden ? 3.4 : 2.2), WHITE);
       }
       ctx.globalAlpha = 1;
       if (behind)
@@ -459,7 +459,7 @@
           ctx.lineCap = 'round';
           line(WHITE, 1.8);
         }
-      ctx.translate(0, isGoing && !rides ? -Math.abs(Math.sin(turn)) * 0.7 : 0);
+      ctx.translate(0, isGoing && !isRidden ? -Math.abs(Math.sin(turn)) * 0.7 : 0);
       // The boiler, in front of the cab.
       roundRect(8, -11, 10, 8, 2);
       line(INK, 2.4);
@@ -474,9 +474,9 @@
       for (const x of [-11.6, -4, 3.4]) box(x, -11, 4.6, 4.2, 1, CREAM);
       box(-14, -5.2, 23, 1.8, 0, YOLK);
       // The roof: a landing place.
-      roundRect(-17, -TRAIN_ROOF, 28.6, 3.4, 1.5);
+      roundRect(-17, -ROOF, 28.6, 3.4, 1.5);
       line(INK, 2.2);
-      fill(rides ? YOLK : WHITE);
+      fill(isRidden ? YOLK : WHITE);
       for (const x of [-10, -1, 8, 15])
         at(x, -2, () => {
           ctx.rotate(turn);

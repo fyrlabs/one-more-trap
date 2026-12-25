@@ -38,10 +38,10 @@ test('a dangerous trap alone always asks a walker for a hop, wherever it is offe
 });
 
 test('one trap can make the next one easier: butter and honey each get a walker past every falling trap', () => {
-  const { KIND, SLOTS, FALLING } = rules;
+  const { KIND, SLOTS, TIMED } = rules;
   for (const [look, { kinds, body }] of Object.entries(LOOKS))
     for (const soft of [KIND.butter, KIND.syrup].filter(kind => kinds.includes(kind)))
-      for (const falls of kinds.filter(kind => FALLING.has(kind)))
+      for (const falls of kinds.filter(kind => TIMED.has(kind)))
         for (let one = 0; one < SLOTS; one++)
           for (let two = one + 1; two < SLOTS; two++) {
             const floor = [
@@ -63,21 +63,30 @@ test('one trap can make the next one easier: butter and honey each get a walker 
   assert(!getsThrough([first, second, fourth], 'egg'));
 });
 
-test('no code names a pair of traps, and the step that moves a runner names none at all', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'src/rules.js'), 'utf8'),
-    [before, after] = source.split('const RULES = {'),
-    table = after.slice(0, after.indexOf('\n  };')),
-    named = text => rules.TRAPS.filter(id => new RegExp(`\\b${id}\\b`).test(text.replace(/\/\/.*/g, '')));
-  assert.deepStrictEqual(named(before), []);
-  const engine = after.slice(table.length, after.indexOf('Trap.rules = {'));
-  assert.deepStrictEqual(named(engine), []);
-  // Nor does the entry of one trap mention another.
-  const entries = table.split(/^ {4}(?=[a-z]+: \{)/m).slice(1);
+test('no code names a pair of traps, and none outside its own entry names one at all', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\/\/.*/g, ''),
+    named = text => rules.TRAPS.filter(id => new RegExp(`\\b${id}\\b`).test(text));
+  const [before, after] = read('src/rules.js').split('const RULES = {'),
+    table = after.slice(0, after.indexOf('\n  };'));
+  // Every entry names one trap: its own. The name of a sound can be the name of a trap.
+  const entries = table.split(/^ {4}(?=\w+: \{)/m).slice(1);
   assert.strictEqual(entries.length, rules.TRAPS.length);
-  entries.forEach((entry, kind) => {
-    const says = /says: '\w+'/g; // the name of a sound can be the name of a trap
-    assert.deepStrictEqual(named(entry.replace(says, '')), [rules.TRAPS[kind]]);
-  });
+  entries.forEach((entry, kind) =>
+    assert.deepStrictEqual(named(entry.replace(/says: '\w+'/g, '')), [rules.TRAPS[kind]])
+  );
+  // Everything else asks what a trap does. There are two lists: the traps of each look, and how a card shows one.
+  const lists = {
+    'src/looks.js': /const LOOKS = \{[^]*?\n {2}\};/,
+    'src/chooser.js': /const LOOPS = \{[^]*?\n {2}\};/
+  };
+  assert.deepStrictEqual(named(before + after.slice(table.length)), []);
+  for (const name of fs.readdirSync(path.join(ROOT, 'src'))) {
+    const file = 'src/' + name;
+    if (file === 'src/rules.js' || file === 'src/sound.js') continue;
+    const text = read(file).replace(lists[file], '');
+    assert(!lists[file] || text !== read(file), file);
+    assert.deepStrictEqual(named(text.replace(/pointerType !== 'mouse'/, '')), [], file);
+  }
 });
 
 test('a trap that throws or pushes back does it every time, not once', () => {
@@ -206,13 +215,13 @@ test('an offered trap has a fair spot, in every look and for the whole game', ()
 });
 
 test('what falls comes down fast, stays a moment, and goes back up slowly', () => {
-  const { FALLING, PERIOD, SLOTS } = rules;
-  assert(FALLING.size > 0);
-  for (const kind of FALLING)
+  const { TIMED, SLOTS, ruleOf } = rules;
+  assert(TIMED.size > 0);
+  for (const kind of TIMED)
     for (let slot = 0; slot < SLOTS; slot++) {
       const atRest = rules.solidAt(kind, slot, 0),
         isResting = ({ bottom, top }) => Math.abs(bottom - atRest.bottom) + Math.abs(top - atRest.top) < 0.01,
-        at = frame => rules.solidAt(kind, slot, 3 * PERIOD + frame);
+        at = frame => rules.solidAt(kind, slot, 3 * ruleOf[kind].period + frame);
       let lands = 0;
       while (!(at(lands).bottom === 0 && at(lands - 1).bottom > 0)) lands++;
       let falls = 0,
@@ -307,7 +316,7 @@ test('a near miss widens the eyes in every look, whatever came close', () => {
         }
       assert(seen.has(true), rules.TRAPS[kind]);
       // What drops from the ceiling always comes down right in front of whoever hops over it.
-      if (!rules.FALLING.has(kind)) assert(seen.has(false), rules.TRAPS[kind]);
+      if (!rules.TIMED.has(kind)) assert(seen.has(false), rules.TRAPS[kind]);
     }
 
   // In the game. Skidding out from under the cleaver is close, and it keeps its calm where nothing is near.
@@ -349,7 +358,7 @@ test('a trap does what its picture says, in each look', () => {
   // An icicle falls and breaks, and a small hop clears the heap.
   assert(!meet('icicle', 'christmas').ok && meet('icicle', 'christmas').types.includes('smash'));
   assert(meet('icicle', 'christmas', TAP).ok);
-  assert(rules.snowballSize(60) > rules.snowballSize(0) * 1.8);
+  assert(rules.solidAt(rules.KIND.snowball, 2, 60).top > rules.solidAt(rules.KIND.snowball, 2, 0).top * 1.8);
   // Hops fall short in a snowstorm.
   assert(meet('storm', 'christmas', LONG).landed < meet('lights', 'christmas', LONG).landed - 25);
   // A gift that lands on the train rides along, and one that runs into it breaks.

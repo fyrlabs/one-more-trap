@@ -147,7 +147,7 @@
         newGame();
         return say(PLAYED_TODAY);
       }
-      const [link, letter, code, result, passes] = /^#([a-z])-([a-z]+)(?:-([bx])(\d{1,2}))?$/.exec(hash || '') || [],
+      const [link, letter, code, result, passes] = /^#([a-z])-([a-zA-Z]+)(?:-([bx])(\d{1,2}))?$/.exec(hash || '') || [],
         look = link && byLetter(letter),
         kitchen = look && kitchens.decode(code, look);
       if (kitchen) newGame(kitchen, { look, challenge: result && { beat: result === 'b', passes: +passes } });

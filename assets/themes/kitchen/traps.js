@@ -5,7 +5,8 @@
 // sinceHit: seconds since it broke an egg. gap: how far the egg is past its middle, less than 0 before it gets there, and
 // height: how high the egg is above the shelf. frames: how long the egg has been on this floor. facing: 1 when the egg runs
 // to the right, -1 to the left. off: true for a light switch that was pressed. tug: 0 to 1 while the egg tries to hop out
-// of honey. fall: where something that comes down from the ceiling is, {bottom, top, since}, see src/rules.js.
+// of honey. isRidden: true while the egg rides on it. solid: the part that breaks an egg, {half, bottom, top, since}, see
+// src/rules.js.
 (function (Trap) {
   const { TAU, clamp, swing, wobble, closeness } = Trap.math;
   const { INK, CREAM, STEEL, STEEL_DARK, YOLK, RED, WOOD, WOOD_DARK, WHITE } = Trap.colors;
@@ -73,8 +74,8 @@
     }
 
     // Falls, sticks in the board, and is reeled back up on its string.
-    function cleaver({ now, fall, sinceHit }) {
-      const { bottom, since } = fall,
+    function cleaver({ now, solid, sinceHit }) {
+      const { bottom, since } = solid,
         isDown = bottom === 0,
         isUp = since < -4 || since >= 58,
         turn = isUp || since < 13 ? 0 : since * 0.35;

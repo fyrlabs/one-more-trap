@@ -2,7 +2,8 @@
 // You may change it to suggest something for this game. See "License" in README.md.
 // The everyday theme. A hen lays an egg at the top, and a chef waits for it at the bottom.
 // A theme is one entry like this one. It supplies the pictures, the colors and the words, and never a rule. To add a
-// theme, make a folder beside this one with the same entries, and give it its days in src/config.js.
+// theme, make a folder beside this one with the same entries, load it in index.html, choose its traps in src/looks.js, and
+// give it its days in src/config.js.
 (function (Trap) {
   const { CREAM, YOLK } = Trap.colors;
 

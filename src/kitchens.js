@@ -2,16 +2,17 @@
 // Kitchens: the first one, today's one, ready-made ones, the three traps on offer, and how a kitchen fits in a link.
 // A kitchen is a list of traps, each {floor, slot, kind}, in the order they were placed.
 (function (Trap) {
-  const { FLOORS, SLOTS, KIND, SOFT, onFloor } = Trap.rules;
+  const { FLOORS, SLOTS, SOFT, ruleOf, onFloor } = Trap.rules;
   const { LOOKS } = Trap.looks;
   const { fairness } = Trap;
 
-  // Link format: two letters for each trap, the spot and then the kind. Letters only, so it survives any chat app.
-  const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+  // Link format: two letters for each trap, the spot and then the kind. Letters only, so it survives any chat app. That
+  // leaves room for 52 kinds.
+  const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const encode = kitchen => kitchen.map(trap => LETTERS[trap.floor * SLOTS + trap.slot] + LETTERS[trap.kind]).join('');
 
   function decode(code, look = 'kitchen') {
-    if (!/^([a-t][a-z]){1,20}$/.test(code || '')) return null;
+    if (!/^([a-t][a-zA-Z]){1,20}$/.test(code || '')) return null;
     const { kinds } = LOOKS[look],
       kitchen = [],
       taken = new Set();
@@ -118,13 +119,13 @@
   function readyMade(size, random, { slack = 8, look = 'kitchen' } = {}) {
     const kitchen = [],
       { kinds } = LOOKS[look],
-      { spot, passable } = fairness.of(look),
-      later = new Set([KIND.icicle, KIND.cleaver, KIND.lights]);
+      { spot, passable } = fairness.of(look);
     const suits = kind => {
       const soft = SOFT.has(kind);
       if (countOf(kitchen, kind) > 1) return false;
       if (soft && kitchen.filter(trap => SOFT.has(trap.kind)).length * 3 >= size) return false;
-      return kitchen.length >= FLOORS || !(soft || later.has(kind));
+      const { solid, period } = ruleOf[kind];
+      return kitchen.length >= FLOORS || (solid && !period); // the first ones are easy to understand
     };
     for (let tries = 0; kitchen.length < size && tries < size * 30; tries++) {
       const floor = (kitchen.length + (tries > size * 8 ? Math.floor(random() * FLOORS) : 0)) % FLOORS,

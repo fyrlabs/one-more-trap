@@ -391,13 +391,13 @@ test('what falls from the ceiling is drawn where it is', () => {
   for (const date of [SUMMER, CHRISTMAS, NEW_YEAR]) {
     const { game, canvas } = stage(200, 200, { date }),
       ctx = canvas.getContext('2d');
-    for (const kind of LOOKS[game.lookName()].kinds.filter(kind => rules.FALLING.has(kind)))
+    for (const kind of LOOKS[game.lookName()].kinds.filter(kind => rules.TIMED.has(kind)))
       for (let frames = 45; frames < 121; frames++) {
         const fall = rules.solidAt(kind, 2, frames);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, 200, 200);
         ctx.setTransform(1, 0, 0, 1, 100, PAD);
-        game.drawTrapAt(kind, { now: 3, fall, frames });
+        game.drawTrapAt(kind, { now: 3, solid: fall, frames });
         if (fall.bottom < 6 || fall.top - fall.bottom < 6) continue; // marks on the shelf, or too small to see
         const { data } = ctx.getImageData(98, 0, 4, PAD - 4);
         let lowest = 0;
@@ -624,5 +624,27 @@ test('hints name what the player has in hand', () => {
     game.pressKey('s');
     game.pressKey('4');
     reads(mouse ? /Click again to start over/ : /Tap again to start over/);
+  }
+});
+
+test('every trap that says something can be heard', () => {
+  const { game } = stage(...PHONE);
+  for (const { says } of rules.ruleOf) if (says) assert.strictEqual(typeof game.sounds[says], 'function', says);
+});
+
+test('a tap just before the runner lands on the next floor still gives a hop', () => {
+  for (const [early, hops] of [
+    [5, true],
+    [12, false]
+  ]) {
+    const { game, state } = stage(...PHONE);
+    state.kitchen = [];
+    game.launch();
+    while (state.fallLeft > early) game.tick();
+    game.press();
+    game.release();
+    while (state.floor < 0) game.tick();
+    for (let i = 0; i < 3; i++) game.tick();
+    assert.strictEqual(!state.egg.grounded, hops, `${early} frames early`);
   }
 });

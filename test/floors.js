@@ -6,7 +6,7 @@ const fs = require('fs');
 const { rules, looks, fairness } = require('./load.js');
 const { PLENTY, getsThrough, hopWindow, spareFrames, recordNow, recordFile } = require('./measure.js');
 
-const { TRAPS, KIND, SLOTS, FALLING } = rules;
+const { TRAPS, KIND, SLOTS, TIMED } = rules;
 const LEAST_SPARE = 0, // frames between a runner that walks through and what falls
   LEAST_WINDOW = 9; // frames in which one hop over a trap works, with a tap or a long press
 
@@ -37,6 +37,14 @@ function changesIn(look, now) {
   return changes;
 }
 
+test('a trap keeps its letter in links for good', () => {
+  // Add new ones at the end, here and in src/rules.js. Never move one.
+  const inOrder =
+    'forks burner cleaver toaster pin butter syrup pepper grater mouse spatula lights icicle snowball storm train dance ' +
+    'helium rocket blower';
+  assert.strictEqual(TRAPS.join(' '), inOrder);
+});
+
 test('every trap and every pair plays as it is on record', async () => {
   const changes = (await recordNow()).flatMap(([look, lines]) => changesIn(look, lines)),
     shown = changes.slice(0, 40).join('\n');
@@ -53,7 +61,7 @@ const floorsWith = (first, second) =>
 
 test('butter and honey get a walker past what falls with frames to spare', () => {
   for (const [look, { kinds, body }] of Object.entries(looks.LOOKS))
-    for (const second of kinds.filter(kind => FALLING.has(kind)))
+    for (const second of kinds.filter(kind => TIMED.has(kind)))
       for (const first of ['butter', 'syrup'].filter(id => kinds.includes(KIND[id])))
         for (const floor of floorsWith(first, TRAPS[second])) {
           const spare = spareFrames(floor, body),

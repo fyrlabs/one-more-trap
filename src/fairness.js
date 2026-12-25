@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // Fairness: can a person get through this floor? Keeps impossible spots off the board and broken kitchens out of links.
 (function (Trap) {
-  const { FLOORS, SLOTS, TRAPS, ruleOf, SOFT, MOVING, FALLING, PERIOD, newEgg, canHop, step, onFloor } = Trap.rules;
+  const { FLOORS, SLOTS, ruleOf, SOFT, TIMED, MOVING, newEgg, canHop, step, onFloor } = Trap.rules;
   const { LOOKS } = Trap.looks;
 
   const SLACK = 5; // frames for which every hop must work in a row (5 frames = 83 ms)
@@ -42,13 +42,14 @@
     return { eggs, exits: false };
   }
 
-  // What the clock has to say about the future: everything while something travels along the floor. What falls from the
-  // ceiling does the same again after each period.
+  // What the clock has to say about the future: nothing on a floor where nothing changes. If all that changes does the same
+  // again after a period, then only how far into the first one it is, or into any of the later ones.
   function clockOf(traps) {
-    if (traps.some(trap => MOVING.has(trap.kind))) return egg => egg.frames;
-    if (traps.some(trap => FALLING.has(trap.kind)))
-      return ({ frames }) => (frames < PERIOD ? frames : PERIOD + (frames % PERIOD));
-    return () => 0;
+    const changing = traps.filter(({ kind }) => MOVING.has(kind) || TIMED.has(kind));
+    if (!changing.length) return () => 0;
+    const [period, ...others] = new Set(changing.map(({ kind }) => ruleOf[kind].period));
+    if (!period || others.length) return egg => egg.frames;
+    return ({ frames }) => (frames < period ? frames : period + (frames % period));
   }
 
   // Two eggs with the same key have the same future, so each is worked out once and kept in `memo`. A ride on a train is
@@ -155,7 +156,6 @@
 
   // Answers are kept, and so is unfinished work: `work(memo)` may throw `late`, and is carried on at the next call.
   // Until then the answer is undefined.
-  const LETTERS = TRAPS.map((_, kind) => String.fromCharCode(97 + kind));
   const answers = new Map();
   function remember(key, late, work) {
     const kept = answers.get(key);
@@ -170,12 +170,7 @@
       if (reason !== late) throw reason;
     }
   }
-  const floorKey = (body, traps) =>
-    body +
-    traps
-      .map(trap => trap.slot + LETTERS[trap.kind])
-      .sort()
-      .join('');
+  const floorKey = (body, traps) => [body, ...traps.map(({ slot, kind }) => `${slot}:${kind}`).sort()].join();
 
   // Two traps close together leave no time to think, so they must also work for a hurried thumb. This keeps forks from
   // standing right behind syrup, where an egg gets loose too late for a calm hop.

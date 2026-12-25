@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // The "Pick a trap" panel, and the little loops in it that show what each trap does.
 (function (Trap) {
-  const { TRAPS, CEILING, START, RUN_A_FRAME, FALLING, newEgg, step, slotAt, trapAt, solidAt } = Trap.rules;
+  const { TRAPS, CEILING, START, RUN_A_FRAME, TIMED, ruleOf, newEgg, step, slotAt, trapAt, solidAt } = Trap.rules;
   const { LOOKS } = Trap.looks;
   const { EGGS } = Trap.config;
   const { WIDTH } = Trap.layout;
@@ -35,8 +35,8 @@
       traps = [{ floor: 0, slot: SLOT, kind }],
       egg = { ...newEgg(body), distance: MIDDLE + from },
       frames = [];
-    // What falls from the ceiling goes by the time since the egg came onto the floor.
-    if (FALLING.has(kind)) {
+    if (TIMED.has(kind)) {
+      // It goes by the time since the egg landed on the floor.
       egg.frames = Math.round((egg.distance - START) / RUN_A_FRAME);
       egg.distance = START + egg.frames * RUN_A_FRAME;
     }
@@ -78,7 +78,7 @@
     // they are small, and they are how a player learns what a trap does.
     function drawLoop(kind, x, y, width, height, count) {
       const { frames, breaks } = recordingOf(kind, LOOKS[game.lookName()].body),
-        pause = FALLING.has(kind) ? 75 : breaks ? 48 : 14, // long enough to see it go up again
+        pause = ruleOf[kind].period || (breaks ? 48 : 14), // long enough to see it go up again
         index = count % (frames.length + pause),
         isOver = index >= frames.length,
         frame = frames[Math.min(index, frames.length - 1)],
@@ -86,7 +86,7 @@
         sinceFired = hasFired ? (index - frame.firedAt) / 60 : 9,
         sinceHit = isOver && breaks ? (index - frames.length) / 60 : 9,
         tug = isOver ? 0 : swing((index - frame.tuggedAt) / 60, 0.3),
-        isDark = TRAPS[kind] === 'lights' && hasFired && !isOver,
+        isDark = ruleOf[kind].says === 'dark' && hasFired && !isOver,
         scale = (height - SHELF_EDGE) / CEILING;
       ctx.save();
       roundRect(x, y, width, height, 9);
@@ -104,7 +104,8 @@
           hasFired,
           sinceHit,
           frames: frame.frames,
-          fall: FALLING.has(kind) && solidAt(kind, SLOT, frame.frames + (isOver ? index - frames.length : 0)),
+          solid: ruleOf[kind].solid && solidAt(kind, SLOT, frame.frames + (isOver ? index - frames.length : 0)),
+          isRidden: frame.ride >= 0,
           tug,
           gap: frame.x - frame.trapX,
           height: frame.height,

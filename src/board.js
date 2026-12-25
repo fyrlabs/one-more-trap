@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // Draws the board: the kitchen's shelves, the traps and the eggs in motion.
 (function (Trap) {
-  const { FLOORS, SHELF, EDGE, START, CEILING, TRAPS, MOVING, FALLING, slotAt, trapAt, solidAt } = Trap.rules;
+  const { FLOORS, SHELF, EDGE, START, CEILING, TRAPS, ruleOf, slotAt, trapAt, solidAt, isGone, onFloor } = Trap.rules;
   const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
   const { BOARD_LEFT, FLOOR_HEIGHT } = Trap.layout;
   const { TAU, clamp, lerp, easeOut, swing } = Trap.math;
@@ -98,7 +98,7 @@
       const eggIsHere = trap.floor === state.floor && !state.fallLeft && ['run', 'dead', 'last'].includes(state.mode);
       const frames = eggIsHere ? state.egg.frames : 0,
         along = trapAt(trap.kind, slotAt(trap.slot), frames);
-      if (MOVING.has(trap.kind) && (along < 12 || along > SHELF - 16)) return; // it has left the floor
+      if (isGone(trap.kind, along)) return;
       // Things from the ceiling go on after a hit.
       const isBroken = ['dead', 'last'].includes(state.mode),
         stillFalling = eggIsHere && isBroken ? Math.floor((state.time - state.brokenSince) * 60) : 0;
@@ -119,7 +119,8 @@
           hasFired: game.placeOf(trap) in state.firedAt,
           sinceHit: trap === state.killer && isBroken ? state.time - state.brokenSince : 9,
           frames,
-          fall: FALLING.has(trap.kind) && solidAt(trap.kind, trap.slot, frames + stillFalling),
+          solid: ruleOf[trap.kind].solid && solidAt(trap.kind, trap.slot, frames + stillFalling),
+          isRidden: eggIsHere && onFloor(state.kitchen, trap.floor)[state.egg.ride] === trap,
           tug: eggIsHere ? swing(state.time - state.tuggedAt, 0.3) : 0,
           gap: eggIsHere ? state.egg.distance - along : -999,
           height: eggIsHere ? state.egg.height : 0,
@@ -132,9 +133,21 @@
 
     // Draws a trap on (0, 0). See the theme's traps.js for what `pose` can hold.
     function drawTrapAt(kind, pose) {
-      const atRest = { sinceFired: 9, hasFired: false, sinceHit: 9, frames: 0, gap: -999, height: 0, tug: 0 };
-      if (FALLING.has(kind)) atRest.fall = solidAt(kind, 0, 0);
-      game.theme().traps[TRAPS[kind]]({ now: 0, facing: 1, off: false, ...atRest, ...pose });
+      game.theme().traps[TRAPS[kind]]({
+        now: 0,
+        facing: 1,
+        sinceFired: 9,
+        hasFired: false,
+        sinceHit: 9,
+        frames: 0,
+        solid: ruleOf[kind].solid && solidAt(kind, 0, 0),
+        gap: -999,
+        height: 0,
+        isRidden: false,
+        tug: 0,
+        off: false,
+        ...pose
+      });
     }
 
     // Around the trap a friend added.

@@ -119,8 +119,8 @@
     }
 
     // A big cardboard star. It falls, bumps on the floor, and is reeled back up on its string.
-    function fallingStar({ now, fall, sinceHit }) {
-      const { bottom, since } = fall,
+    function fallingStar({ now, solid, sinceHit }) {
+      const { bottom, since } = solid,
         isUp = since < -4 || since >= 58,
         turn = isUp || since < 13 ? 0 : since * 0.35;
       ctx.beginPath();
