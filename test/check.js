@@ -562,8 +562,11 @@ test('traps change each other, for better and for worse, in every look', () => {
     const { helps, hurts } = pairsOf(look);
     assert(Object.keys(helps).length > 5, look);
     assert(Object.keys(hurts).length > 0, look);
-    // What the player who asked for this found out: syrup in front of what falls from the ceiling.
-    assert(helps['syrup > chopper'] || helps['syrup > icicle'], look);
+    // Butter gets an egg past what falls from the ceiling before it lands, and syrup after it has gone up again. From
+    // every spot, so that a player can count on it.
+    const falls = LOOKS[look].kinds.map(kind => rules.TRAPS[kind]).find(id => rules.FALLING.has(rules.KIND[id]));
+    for (const soft of ['butter', 'syrup'].filter(id => LOOKS[look].kinds.includes(rules.KIND[id])))
+      assert.deepStrictEqual([...helps[`${soft} > ${falls}`]], [1, 2, 3, 4], `${look}: ${soft}`);
   }
   // No trap knows another one, so the same pair can help and three can undo it: butter makes up for what syrup lost.
   const { syrup, butter, chopper } = rules.KIND,
