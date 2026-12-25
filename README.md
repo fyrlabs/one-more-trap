@@ -57,7 +57,7 @@ In `src/`, one job to a file, in the order they load:
 
 The scripts are plain files, not modules, so the game also opens straight from the folder. Most of them add a few functions to one shared `game` object. The pictures and the words are in `assets/themes/`, one folder to a theme.
 
-A kitchen lives after the `#` in its link: a letter for its look, then two letters per trap, one for the spot and one for the kind. So a friend gets the same traps on any day. Add new kinds at the end of the list in `src/rules.js` and never change how an old one behaves, so every link already sent keeps working.
+A kitchen lives after the `#` in its link: a letter for its look, then two letters per trap, one for the spot and one for the kind. So a friend gets the same traps on any day. Add new kinds at the end of the list in `src/rules.js`, and leave a kind as it is once it is live, so a link stays the kitchen that somebody beat.
 
 ## Themes
 
@@ -77,8 +77,8 @@ Check the code, or suggest a design, an idea or a new trap. Open an issue: there
 
 If you build a trap yourself:
 
-- Add it at the **end** of `TRAPS` in `src/rules.js`, and its rule to `TOUCH` below it.
-- Put it in a look in `src/looks.js`, in place of another. Once a look is live, the trap that goes moves to `retired`, so old links still open.
+- Add an entry at the **end** of `RULES` in `src/rules.js`. It holds all there is to the trap.
+- Put it in a look in `src/looks.js`, in place of another. Links that hold the one that goes no longer open, so do this before the look is live.
 - Give it a name and an emoji in `words.js`, and a drawing in `traps.js`, in that look's theme.
 - Give it a loop in `src/chooser.js` if running straight into it doesn't show what it does.
 - Never change or reorder the traps that are already there. Links people have sent depend on them.

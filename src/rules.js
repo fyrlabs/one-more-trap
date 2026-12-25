@@ -8,6 +8,7 @@
 // Each floor is played on its own. An egg's distance is counted from the wall it lands beside, and its height from the
 // shelf to its underside. A theme may send off something else, such as a gift. Here it is always an egg.
 (function (Trap) {
+  // The numbers. Change one, here or in a trap's entry below, then run `node tools/tune.js` to see what moved.
   const TICK = 1 / 60, // seconds in one step
     FLOORS = 4,
     SLOTS = 5; // places for a trap on each floor
@@ -72,10 +73,6 @@
     egg.grounded = false;
     egg.canShorten = false;
   }
-  function flip(egg) {
-    toss(egg, SNEEZE);
-    egg.backward = true;
-  }
 
   // Where an egg has to be for a trap to notice it.
   const onShelf = egg => egg.grounded && egg.ride < 0,
@@ -126,7 +123,8 @@
   }
 
   // Every trap, and all there is to it. Order matters: a trap's place in this list is part of the link format. Add new ones
-  // at the end only, and never change how an old one behaves, or kitchens people already sent will change.
+  // at the end only. And once a trap is live, leave it as it is, or a kitchen that a friend sent is no longer the one they
+  // beat.
   //
   // solid: the part that breaks an egg on touch, {half, bottom, top}: half its width, and where it starts and ends above
   //   the shelf. A function of (middle, frames) when that changes. `since`: frames since it hit the shelf.
@@ -139,8 +137,7 @@
   const RULES = {
     forks: { solid: { half: 12, bottom: 0, top: 15 } },
     burner: { solid: { half: 24, bottom: 0, top: 4 } },
-    // Hangs still. Only in kitchens made before 'chopper'.
-    cleaver: { solid: { half: 14, bottom: 65, top: CEILING } },
+    cleaver: { solid: reeled, says: 'chop' },
     toaster: { near: 12, when: onShelf, does: egg => toss(egg, 450), says: 'toast' },
     pin: { moves: -ROLL, solid: { half: 12, bottom: 0, top: 14 } },
     butter: {
@@ -163,19 +160,18 @@
     },
     grater: { solid: { half: 12, bottom: 0, top: 37 } },
     mouse: { moves: ROLL, solid: { half: 12, bottom: 0, top: 13 } },
-    // Throws an egg back once. Only in kitchens made before 'thrower'.
-    spatula: { near: 12, when: onShelf, once: true, does: flip, says: 'flip' },
-    lights: { near: [6, SHELF], when: anywhere, once: true, says: 'dark' },
-    // Throws back every time.
-    thrower: {
+    // Throws an egg back, every time.
+    spatula: {
       near: 12,
       when: onShelf,
       does(egg) {
-        flip(egg);
+        toss(egg, SNEEZE);
+        egg.backward = true;
         egg.throws++;
       },
       says: 'flip'
     },
+    lights: { near: [6, SHELF], when: anywhere, once: true, says: 'dark' },
     icicle: { solid: regrown, says: 'smash' },
     // Grows as it rolls.
     snowball: {
@@ -210,8 +206,7 @@
         egg.throws++;
       },
       says: 'push'
-    },
-    chopper: { solid: reeled, says: 'chop' }
+    }
   };
   // Entries all get the same form, and so do solids. The fairness check looks at them millions of times, and that makes it
   // several times faster.

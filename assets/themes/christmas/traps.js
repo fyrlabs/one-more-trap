@@ -569,7 +569,7 @@
       storm: snowGlobe,
       grater: nutcracker,
       train: toyTrain,
-      thrower: seesaw,
+      spatula: seesaw,
       lights: fairyLights
     };
   };

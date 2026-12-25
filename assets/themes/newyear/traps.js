@@ -537,7 +537,7 @@
       forks: partyHats,
       burner: sparklers,
       dance: danceFloor,
-      chopper: fallingStar,
+      cleaver: fallingStar,
       toaster: partyPopper,
       pin: discoBall,
       syrup: frosting,

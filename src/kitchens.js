@@ -12,13 +12,13 @@
 
   function decode(code, look = 'kitchen') {
     if (!/^([a-t][a-z]){1,20}$/.test(code || '')) return null;
-    const { kinds, retired } = LOOKS[look],
+    const { kinds } = LOOKS[look],
       kitchen = [],
       taken = new Set();
     for (let i = 0; i < code.length; i += 2) {
       const place = LETTERS.indexOf(code[i]);
       const kind = LETTERS.indexOf(code[i + 1]);
-      if (taken.has(place) || !(kinds.includes(kind) || retired.includes(kind))) return null;
+      if (taken.has(place) || !kinds.includes(kind)) return null;
       taken.add(place);
       kitchen.push({
         floor: Math.floor(place / SLOTS),
@@ -119,7 +119,7 @@
     const kitchen = [],
       { kinds } = LOOKS[look],
       { spot, passable } = fairness.of(look),
-      later = new Set([KIND.icicle, KIND.chopper, KIND.lights]);
+      later = new Set([KIND.icicle, KIND.cleaver, KIND.lights]);
     const suits = kind => {
       const soft = SOFT.has(kind);
       if (countOf(kitchen, kind) > 1) return false;

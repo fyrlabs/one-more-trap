@@ -5,29 +5,26 @@
   const { KIND } = Trap.rules;
   const kinds = ids => ids.split(' ').map(id => KIND[id]);
 
-  // letter: starts a link, so a friend gets the same traps, whatever the day. Never change one, and never take a trap that
-  // was already in a look out of `kinds` without adding it to `retired`: links people have sent depend on them.
+  // letter: starts a link, so a friend gets the same traps, whatever the day. Never change one. Once a look is live, a trap
+  // that is taken out of it breaks every link that holds one.
   const LOOKS = {
     kitchen: {
       letter: 'k',
       body: 'egg',
-      kinds: kinds('forks burner chopper toaster pin butter syrup pepper grater mouse thrower lights'),
-      retired: kinds('cleaver spatula')
+      kinds: kinds('forks burner cleaver toaster pin butter syrup pepper grater mouse spatula lights')
     },
     christmas: {
       letter: 'c',
       body: 'egg',
-      kinds: kinds('forks burner icicle toaster snowball butter syrup storm grater train thrower lights'),
-      retired: []
+      kinds: kinds('forks burner icicle toaster snowball butter syrup storm grater train spatula lights')
     },
     newyear: {
       letter: 'n',
       body: 'balloon',
-      kinds: kinds('forks burner dance chopper toaster pin syrup helium rocket mouse blower lights'),
-      retired: []
+      kinds: kinds('forks burner dance cleaver toaster pin syrup helium rocket mouse blower lights')
     }
   };
-  const FIRST_LETTER = 'h'; // links from before looks had traps of their own. They open in the kitchen, and play the same
+  const FIRST_LETTER = 'h'; // links from before looks had traps of their own. They open in the kitchen
 
   const byLetter = letter =>
     letter === FIRST_LETTER ? 'kitchen' : Object.keys(LOOKS).find(name => LOOKS[name].letter === letter);

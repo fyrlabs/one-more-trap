@@ -20,7 +20,7 @@
       storm: '❄️',
       grater: '💂',
       train: '🚂',
-      thrower: '⚖️',
+      spatula: '⚖️',
       lights: '💡'
     },
     traps: {
@@ -34,7 +34,7 @@
       storm: { name: 'Snow globe', does: 'Hops fall short in its storm', tip: 'Hops fall short' },
       grater: { name: 'Nutcracker', does: 'Tall, and it snaps its jaw', tip: 'Hop high' },
       train: { name: 'Toy train', does: 'Drives ahead. Ride on its roof', tip: 'Land on its roof' },
-      thrower: { name: 'Seesaw', does: 'Flips the gift back, every time', tip: 'Hop over it' },
+      spatula: { name: 'Seesaw', does: 'Flips the gift back, every time', tip: 'Hop over it' },
       lights: { name: 'Fairy lights', does: 'Go out and leave it dark', tip: 'Lights out' }
     }
   };

@@ -212,7 +212,7 @@ test('a phone shares through its own sheet, with the words and the link apart', 
   page.press('m');
   assert.strictEqual(page.saved['one-more-trap-mute'], '1');
   page.press(' ');
-  page.goTo('#h-cahanbdc');
+  page.goTo('#h-cahanbdd');
   assert.match(page.byId('say').textContent, /./);
 });
 

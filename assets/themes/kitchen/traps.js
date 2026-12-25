@@ -72,28 +72,8 @@
       });
     }
 
-    // Only in kitchens made before the one on a string. It hangs still, and rattles when an egg comes by.
-    function cleaver({ now, gap, sinceHit }) {
-      at(0, -94, () => {
-        ctx.rotate(
-          Math.sin(now * 2.2) * 0.035 + Math.sin(now * 40) * 0.02 * closeness(gap, 50) + wobble(sinceHit) * 0.3
-        );
-        box(-1.5, 0, 3, 5, 1, INK);
-        box(-4, 4, 8, 11, 3, RED);
-        box(-11, 13, 22, 19, 3, STEEL);
-        ctx.beginPath();
-        ctx.moveTo(-11, 27);
-        ctx.lineTo(11, 27);
-        ctx.lineTo(9, 32);
-        ctx.lineTo(-9, 32);
-        ctx.closePath();
-        fill(WHITE);
-        dot(6, 18, 1.8, HOLE);
-      });
-    }
-
     // Falls, sticks in the board, and is reeled back up on its string.
-    function chopper({ now, fall, sinceHit }) {
+    function cleaver({ now, fall, sinceHit }) {
       const { bottom, since } = fall,
         isDown = bottom === 0,
         isUp = since < -4 || since >= 58,
@@ -364,7 +344,6 @@
       forks,
       burner,
       cleaver,
-      chopper,
       toaster,
       pin,
       butter,
@@ -373,7 +352,6 @@
       grater,
       mouse,
       spatula,
-      thrower: spatula,
       lights
     };
   };

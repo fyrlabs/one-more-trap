@@ -18,11 +18,9 @@
   // show what they do. throws: how often it lets itself be thrown back before that hop. shift: moves the picture to keep
   // everything in view.
   const LOOPS = {
-    cleaver: { hopAt: -45, hold: 30 },
     grater: { hopAt: -30, hold: 5 },
     mouse: { from: -46, shift: -14 },
-    spatula: { shift: 16 },
-    thrower: { shift: 16, throws: 2, hopAt: -34, hold: 5 },
+    spatula: { shift: 16, throws: 2, hopAt: -34, hold: 5 },
     syrup: { hopAt: -4, hold: 4 },
     storm: { from: -96, hopAt: -52, hold: 6 },
     train: { from: -54, shift: -22, hopAt: -38, hold: 9 },

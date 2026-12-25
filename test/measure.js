@@ -86,16 +86,37 @@ function pairsOf(look) {
   return found;
 }
 
-// A long game of random floors and presses with the twelve traps of the first version, summed up in one number. While it
-// is this one, kitchens sent back then play as they did.
-const FIRST_VERSION = 634465635;
-function firstVersionNow() {
+// How each trap plays, summed up in one number: a long game of random presses on floors with only that trap. It changes
+// when anything about the trap does. Links hold traps and no rules, so once a trap is live its number has to stay.
+const RECORD = {
+  forks: 705074606,
+  burner: 623388073,
+  cleaver: 730087906,
+  toaster: 219131228,
+  pin: 49359266,
+  butter: 297026685,
+  syrup: 723824794,
+  pepper: 617121272,
+  grater: 597980666,
+  mouse: 687905056,
+  spatula: 642773794,
+  lights: 635224921,
+  icicle: 384840854,
+  snowball: 975568126,
+  storm: 863891851,
+  train: 182776799,
+  dance: 253294012,
+  helium: 470103404,
+  rocket: 932386274,
+  blower: 465788991
+};
+function playsAs(kind) {
   const random = randomFrom(2026),
     below = n => Math.floor(random() * n);
   let sum = 0;
-  for (let floor = 0; floor < 4000; floor++) {
-    const traps = [0, 1, 2, 3, 4].filter(() => random() < 0.6).map(slot => ({ floor: 0, slot, kind: below(12) })),
-      egg = newEgg();
+  for (let floor = 0; floor < 600; floor++) {
+    const traps = [{ floor: 0, slot: floor % SLOTS, kind }],
+      egg = newEgg(floor % 2 ? 'egg' : 'balloon');
     let hold = 0,
       result = 'run';
     for (let i = 0; i < 400 && result === 'run'; i++) {
@@ -104,10 +125,11 @@ function firstVersionNow() {
       result = step(egg, traps, { pressed, held: hold-- > 0 });
       sum = (sum * 31 + Math.round(egg.distance * 1000) + Math.round(egg.height * 1000)) % 1000000007;
     }
-    sum = (sum * 31 + (result.brokenBy ?? 7)) % 1000000007;
+    sum = (sum * 31 + (result === 'exit' ? 7 : 0)) % 1000000007;
   }
   return sum;
 }
-const keepsOldLinks = () => firstVersionNow() === FIRST_VERSION;
+// The traps whose number isn't the one on record, each with its new one.
+const changedTraps = () => TRAPS.map((id, kind) => [id, playsAs(kind)]).filter(([id, number]) => RECORD[id] !== number);
 
-module.exports = { walk, getsThrough, hopWindow, trapsOf, pairsOf, keepsOldLinks };
+module.exports = { walk, getsThrough, hopWindow, trapsOf, pairsOf, changedTraps, playsAs };
