@@ -228,7 +228,7 @@
     function spot(kitchen, kind, floor, slot, late) {
       if (kitchen.some(trap => trap.floor === floor && trap.slot === slot)) return 'taken';
       if (tooClose(kind, slot)) return 'cruel';
-      const isFair = fair([...onFloor(kitchen, floor), { floor, slot, kind }], late);
+      const isFair = fair(onFloor([...kitchen, { floor, slot, kind }], floor), late);
       if (isFair === undefined) return undefined;
       return isFair ? 'open' : 'cruel';
     }

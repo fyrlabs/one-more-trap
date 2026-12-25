@@ -2,12 +2,12 @@
 // frame to the next. Longer with LONG=1.
 const assert = require('assert'),
   test = require('node:test');
-const { rules, looks } = require('./load.js');
+const { load, rules, looks } = require('./load.js');
 const { stage } = require('./stage.js');
 const { randomFrom } = require('./random.js');
 const { PHONE, DAYS } = require('./helpers.js');
 
-const { TRAPS, SLOTS, FLOORS, SHELF, CEILING, newEgg, step } = rules;
+const { TRAPS, SLOTS, FLOORS, SHELF, CEILING, newEgg, step, onFloor } = rules;
 const { LOOKS } = looks;
 const MORE = process.env.LONG ? 20 : 1;
 const EGG_HEIGHT = 25;
@@ -54,6 +54,34 @@ test('no floor and no taps make a runner stick, leave the board or lose count', 
       for (const { type } of events) assert(typeof type === 'string' && type, where());
       assert(egg.frames < 3000, 'it never gets anywhere: ' + where());
     }
+  }
+});
+
+test('it makes no difference which trap was placed first', () => {
+  const [ending, other] = [[], []];
+  for (let i = 0; i < 4000 * MORE; i++) {
+    const { kinds, body } = LOOKS[oneOf(Object.keys(LOOKS))],
+      traps = anyFloor(kinds),
+      presses = Array.from({ length: 200 }, anyTaps(oneOf([0, 0.02])));
+    [traps, [...traps].reverse()].forEach((kitchen, which) => {
+      const egg = newEgg(body),
+        floor = onFloor(kitchen, 0);
+      presses.every(input => step(egg, floor, input) === 'run');
+      (which ? other : ending)[i] = `${inWords(traps)}: at ${egg.distance}, ${egg.height}`;
+    });
+  }
+  assert.deepStrictEqual(other, ending);
+
+  // Nor does it for what is fair. Each order is asked in a world that has not seen the other.
+  const first = load().fairness,
+    second = load().fairness;
+  for (let i = 0; i < 60 * MORE; i++) {
+    const look = oneOf(Object.keys(LOOKS)),
+      [trap, ...traps] = anyFloor(LOOKS[look].kinds).slice(0, 3);
+    if (!trap) continue;
+    const { kind, floor, slot } = trap,
+      answer = (fairness, kitchen) => fairness.of(look).spot(kitchen, kind, floor, slot);
+    assert.strictEqual(answer(first, traps), answer(second, [...traps].reverse()), `${look}: ${inWords([trap, ...traps])}`);
   }
 });
 

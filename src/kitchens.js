@@ -132,7 +132,7 @@
         kind = kinds[Math.floor(random() * Math.min(kinds.length, size + 2))],
         trap = { floor, slot, kind };
       if (!suits(kind) || spot(kitchen, kind, floor, slot) !== 'open') continue;
-      if (passable([...onFloor(kitchen, floor), trap], slack)) kitchen.push(trap);
+      if (passable(onFloor([...kitchen, trap], floor), slack)) kitchen.push(trap);
     }
     return kitchen;
   }

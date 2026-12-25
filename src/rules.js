@@ -404,7 +404,9 @@
     return 'run';
   }
 
-  const onFloor = (kitchen, floor) => kitchen.filter(trap => trap.floor === floor);
+  // From left to right, so that it makes no difference which one was placed first.
+  const onFloor = (kitchen, floor) =>
+    kitchen.filter(trap => trap.floor === floor).sort((one, other) => one.slot - other.slot);
 
   Trap.rules = {
     TICK,
