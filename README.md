@@ -82,7 +82,7 @@ If you build a trap yourself:
 - Give it a name and an emoji in `words.js`, and a drawing in `traps.js`, in that look's theme.
 - Give it a loop in `src/chooser.js` if running straight into it doesn't show what it does.
 - Never change or reorder the traps that are already there. Links people have sent depend on them.
-- `node test/fair.js` must pass. It checks that no kitchen a player can build is close to impossible.
+- `npm test` must pass. When it lists floors that changed and you meant that, run `npm run record`.
 
 ## Test it
 
