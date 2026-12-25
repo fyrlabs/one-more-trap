@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // Draws the board: the kitchen's shelves, the traps and the eggs in motion.
 (function (Trap) {
-  const { FLOORS, SHELF, EDGE, START, CEILING, TRAPS, ruleOf, slotAt, trapAt, solidAt, isGone, onFloor } = Trap.rules;
+  const { FLOORS, SHELF, START, CEILING, TRAPS, ruleOf, slotAt, trapAt, solidAt, isGone, onFloor } = Trap.rules;
   const { EGGS, FALL_FRAMES, HIT_FRAMES, HOME_JUMP } = Trap.config;
   const { BOARD_LEFT, FLOOR_HEIGHT } = Trap.layout;
   const { TAU, clamp, lerp, easeOut, swing } = Trap.math;
@@ -136,7 +136,7 @@
           gap: eggIsHere ? state.egg.distance - along : -999,
           height: eggIsHere ? state.egg.height : 0,
           facing: view.facing(trap.floor),
-          off: trap.floor === state.darkFloor
+          off: trap.floor === state.darkFloor && state.lightSince > state.time
         });
       });
       if (state.mode === 'ready' && state.challenge && trap === state.kitchen.at(-1)) drawRing(x, y);
@@ -190,7 +190,9 @@
       const floor = state.darkFloor,
         x = view.alongX(floor, state.egg.distance),
         y = view.shelfY(floor) - state.egg.height - 14,
-        radius = lerp(300, 46, easeOut((state.time - state.darkSince) / 0.25));
+        opens = (state.time - state.lightSince) / 0.3,
+        radius = lerp(300, 46, easeOut((state.time - state.darkSince) / 0.25) - clamp(opens, 0, 1));
+      if (opens >= 1) return;
       ctx.save();
       floorShape(floor);
       ctx.clip();
@@ -209,14 +211,21 @@
       ctx.fill('evenodd');
     }
 
+    // Wide eyes, for a while after something scared it.
+    const shockNow = () => clamp((0.6 - (state.time - state.scaredAt)) * 8, 0, 1);
+
     function drawFallingEgg() {
       const { floor, fallFrom, fallLeft } = state,
-        part = 1 - (fallLeft - view.between) / FALL_FRAMES;
+        part = 1 - (fallLeft - view.between) / FALL_FRAMES,
+        top = fallFrom.y,
+        bottom = view.shelfY(floor + 1),
+        // It goes on as fast as it came over the edge, or picks up speed if it only stepped off.
+        steady = clamp((fallFrom.speed * FALL_FRAMES) / 60 / (bottom - top), 0, 1);
       game
         .theme()
         .runner(
           lerp(fallFrom.x, view.alongX(floor + 1, START), easeOut(part)),
-          lerp(fallFrom.y, view.shelfY(floor + 1), part * part),
+          lerp(top, bottom, lerp(part * part, part, steady)),
           {
             facing: floor < 0 ? 1 : view.facing(floor),
             airborne: true,
@@ -225,6 +234,7 @@
             squash: 0.12,
             lean: state.posture.lean * (1 - part),
             skids: state.posture.skids && part < 0.5,
+            shock: shockNow(),
             which: whichEgg()
           }
         );
@@ -244,10 +254,9 @@
         facing: view.facing(floor),
         walk: state.steps,
         squash: state.squash,
-        spin: egg.backward ? clamp(state.spinFrames / 27, 0, 1) * TAU : 0,
         ...state.posture,
         worry: state.worry,
-        shock: Math.min(1, swing(state.time - state.scaredAt, 0.7) * 2),
+        shock: shockNow(),
         which: whichEgg()
       });
     }
@@ -261,6 +270,7 @@
         airborne: !egg.grounded,
         vy: egg.vy,
         flushed: sneezing,
+        happy: egg.ride >= 0 && egg.grounded,
         ...pose,
         worry: trembles ? 1 : pose.skids ? Math.max(0.6, pose.worry || 0) : pose.worry
       });
@@ -272,7 +282,7 @@
         part = modeAge() / HOME_JUMP,
         shelf = view.shelfY(FLOORS - 1);
       runner(
-        lerp(view.alongX(FLOORS - 1, EDGE), view.receiverX + catchAt.x, part),
+        lerp(view.alongX(FLOORS - 1, state.egg.distance), view.receiverX + catchAt.x, part),
         shelf - catchAt.height * part - Math.sin(part * Math.PI) * 34,
         { facing: -1, airborne: true, happy: true, which: whichEgg() }
       );

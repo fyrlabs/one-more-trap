@@ -422,6 +422,7 @@
 
   Trap.rules = {
     TICK,
+    EARLY_PRESS,
     FLOORS,
     SLOTS,
     SHELF,

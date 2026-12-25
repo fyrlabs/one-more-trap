@@ -78,14 +78,14 @@
         { airborne = false, happy = false, legs = true, flushed = false, skids = false } = pose;
       at(x, y, () => {
         ctx.scale(scale * facing, scale);
+        if (spin) {
+          ctx.translate(0, -15);
+          ctx.rotate(-spin);
+          ctx.translate(0, 15);
+        }
         if (legs) eggLegs(walk, airborne, skids);
         ctx.translate(0, -4);
         ctx.scale(1 - squash * 0.8, 1 + squash);
-        if (spin) {
-          ctx.translate(0, -11);
-          ctx.rotate(-spin);
-          ctx.translate(0, 11);
-        }
         const sway = airborne ? 0 : Math.sin(walk * 0.62) * 0.05;
         ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway + lean);
         eggOutline();
@@ -97,7 +97,7 @@
         ctx.clip();
         oval(-7, -1, 9, 7, 'rgba(240,170,120,.38)');
         ctx.restore();
-        eggEyes(worry, (clock() * 0.37 + x * 0.01) % 1 > 0.965, shock);
+        eggEyes(worry, worry < 0.4 && !airborne && (clock() * 0.37 + x * 0.01) % 1 > 0.965, shock);
         eggMouth(Math.max(worry, shock), airborne, happy);
       });
     }

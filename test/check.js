@@ -648,3 +648,19 @@ test('a tap just before the runner lands on the next floor still gives a hop', (
     assert.strictEqual(!state.egg.grounded, hops, `${early} frames early`);
   }
 });
+
+test('a new game can start at any moment of a round', () => {
+  const played = stage(...PHONE),
+    { game, state } = played;
+  start(played);
+  for (let ticks = 1; ticks < 160; ticks += 3) {
+    wait(played, ticks);
+    game.openPanel('settings');
+    game.closePanel();
+    game.newGame();
+    wait(played, 60);
+    assert.strictEqual(state.splats.length, 0);
+    game.press();
+    game.release();
+  }
+});

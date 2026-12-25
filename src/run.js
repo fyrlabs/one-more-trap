@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // One run: an egg sets off, and what happens in each sixtieth of a second until it breaks or gets home.
 (function (Trap) {
-  const { TICK, FLOORS, newEgg, step, missWatcher, slotAt, onFloor } = Trap.rules;
+  const { TICK, FLOORS, newEgg, step, missWatcher, slotAt, trapAt, onFloor, EARLY_PRESS } = Trap.rules;
   const { EGGS, FALL_FRAMES, HIT_FRAMES, HOME_JUMP } = Trap.config;
   const { LOOKS } = Trap.looks;
   const { BOARD_LEFT } = Trap.layout;
@@ -12,9 +12,7 @@
     AFTER_LAST_EGG = 1.15,
     AFTER_WIN = 1.25,
     AFTER_PLACING = 0.5;
-  const TAP_HOLD = 4, // the shortest tap counts as held this long, in frames
-    EARLY_PRESS = 7, // a press longer than this before landing is ignored
-    BITS_GRAVITY = 1050,
+  const BITS_GRAVITY = 1050,
     PUFF = 'rgba(255,243,220,.55)';
   // Modes in which the next offer is worked out.
   const LOOK_AHEAD = new Set(['run', 'dead', 'won', 'back']);
@@ -36,13 +34,11 @@
         eggBefore: null,
         floor: -1,
         fallLeft: FALL_FRAMES,
-        fallFrom: { x: BOARD_LEFT + 22, y: view.boardTop - 26 },
-        sincePress: 99,
+        fallFrom: { x: BOARD_LEFT + 22, y: view.boardTop - 26, speed: 0 },
         pressed: false,
         holding: false,
         firedAt: {},
         darkFloor: -1,
-        spinFrames: 0,
         squash: 0,
         squashSpeed: 0,
         posture: UPRIGHT,
@@ -57,7 +53,7 @@
       if (state.panel) return;
       settleEffects();
       if (state.freeze > 0) {
-        if (--state.freeze === 0 && state.mode !== 'run') scatter();
+        if (--state.freeze === 0 && ['dead', 'last'].includes(state.mode)) scatter();
         return;
       }
       const waited = modeAge();
@@ -101,7 +97,6 @@
     }
 
     function fall() {
-      state.sincePress++;
       if (state.pressed && state.fallLeft > EARLY_PRESS) state.pressed = false;
       if (--state.fallLeft > 0) return;
       state.floor++;
@@ -117,34 +112,35 @@
       const { egg, pressed, floor } = state,
         traps = onFloor(state.kitchen, floor),
         events = [];
-      state.sincePress = pressed ? 0 : state.sincePress + 1;
       state.pressed = false;
       state.eggBefore = { distance: egg.distance, height: egg.height, vy: egg.vy };
-      const held = state.holding || state.sincePress < TAP_HOLD,
-        result = step(egg, traps, { pressed, held }, events);
-      if (egg.grounded) state.steps++;
+      const result = step(egg, traps, { pressed, held: state.holding }, events);
+      if (egg.grounded && egg.ride < 0) state.steps++;
       state.posture = postureOf(egg, state.posture);
       if (isMissed(egg)) state.scaredAt = state.time;
       for (const event of events) show(event, traps[event.index]);
       if (!egg.grounded && egg.vy > state.eggBefore.vy) state.squash = SQUASH.launch; // something threw it up
-      if (state.spinFrames && egg.backward) state.spinFrames++;
-      const isNear = trap => slotAt(trap.slot) > egg.distance && slotAt(trap.slot) - egg.distance < 62;
-      state.worry = lerp(state.worry, traps.some(isNear) ? 1 : 0, 0.25);
+      state.worry = lerp(state.worry, traps.some(isAhead) ? 1 : 0, 0.25);
       if (result.brokenBy !== undefined) breakEgg(traps[result.brokenBy]);
       else if (result === 'exit') leaveFloor();
+    }
+
+    // Close enough to worry about.
+    function isAhead({ kind, slot }) {
+      const gap = trapAt(kind, slotAt(slot), state.egg.frames) - state.egg.distance;
+      return gap > 0 && gap < 62;
     }
 
     function show({ type }, trap) {
       game.sounds[type]();
       if (type === 'dark') {
         state.darkFloor = state.floor;
-        state.darkSince = state.time;
+        state.darkSince = state.scaredAt = state.time;
+        state.lightSince = Infinity;
       } else if (type === 'thud') {
-        state.spinFrames = 0;
         state.squash = SQUASH.thud;
         puff();
       }
-      if (type === 'flip') state.spinFrames = 1;
       if (type === 'strain') {
         state.tuggedAt = state.time;
         state.squash = SQUASH.strain;
@@ -157,10 +153,16 @@
 
     function leaveFloor() {
       if (state.floor === FLOORS - 1) return getHome();
-      state.fallFrom = { x: eggX(), y: eggY() };
+      // From where it was a step ago, because that is where it is drawn now.
+      const { distance, height } = state.eggBefore;
+      state.fallFrom = {
+        x: view.alongX(state.floor, distance),
+        y: view.shelfY(state.floor) - height,
+        speed: -state.egg.vy
+      };
       state.fallLeft = FALL_FRAMES;
       state.eggBefore = null;
-      state.darkFloor = -1;
+      state.lightSince = state.time;
     }
 
     // First it is seen against the trap that got it, flat and wide-eyed. Then it goes to pieces, see scatter.
@@ -246,7 +248,7 @@
     // Dust where an egg lands.
     function puff() {
       if (game.isCalm()) return;
-      const ground = view.shelfY(state.floor);
+      const ground = eggY();
       for (let i = 0; i < 5; i++)
         state.bits.push({
           x: eggX(),

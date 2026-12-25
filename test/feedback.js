@@ -419,3 +419,15 @@ test('the heading is level with the settings button', () => {
     assert(Math.abs(middle - (gear.y + gear.height / 2)) < 1, size.join(' x '));
   }
 });
+
+test('a runner sees what comes at it, and makes no jolly face before a hit', () => {
+  for (const [date, id] of [
+    [SUMMER, 'pin'],
+    [CHRISTMAS, 'snowball'],
+    [NEW_YEAR, 'rocket']
+  ]) {
+    const { game, state } = onOneFloor(date, [4, id]);
+    while (state.mode === 'run') game.tick();
+    assert(state.worry > 0.8, `${id}: ${state.worry}`);
+  }
+});

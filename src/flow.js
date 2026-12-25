@@ -54,7 +54,8 @@
         egg: null,
         killer: null,
         floor: -1,
-        darkFloor: -1
+        darkFloor: -1,
+        freeze: 0
       });
       setMode('ready');
     }

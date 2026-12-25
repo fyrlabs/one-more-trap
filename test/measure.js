@@ -3,7 +3,7 @@
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { rules, looks, fairness } = require('./load.js');
+const { rules, looks, fairness, kitchens } = require('./load.js');
 const { randomFrom } = require('./random.js');
 
 const { TRAPS, SLOTS, START, RUN_A_FRAME, newEgg, step, missWatcher } = rules;
@@ -141,10 +141,12 @@ function floorInShort(look, traps) {
 }
 
 // How every trap of a look plays, alone in each spot and before each other trap at every distance. It is kept in
-// test/record/, one line to a trap or a pair, so that a change shows exactly what it moved.
+// test/record/, one line to a trap or a pair, so that a change shows exactly what it moved. It
+// starts with a few daily kitchens.
 function recordOf(look) {
   const { kinds } = looks.LOOKS[look],
-    lines = [];
+    daily = day => `${day}:${kitchens.encode(kitchens.daily(day, look))}`,
+    lines = [['daily', ...[8, 9, 10, 11].map(daily)].join(' ')];
   for (const kind of kinds)
     lines.push(
       [

@@ -140,18 +140,24 @@
         wrapping = wrappingOf(which);
       at(x, y, () => {
         ctx.scale(scale * facing, scale);
+        if (spin) {
+          ctx.translate(0, -14);
+          ctx.rotate(-spin);
+          ctx.translate(0, 14);
+        }
         if (hasLegs) legs(walk, airborne, skids);
         ctx.translate(0, -4);
         ctx.scale(1 - squash * 0.8, 1 + squash);
-        if (spin) {
-          ctx.translate(0, -10);
-          ctx.rotate(-spin);
-          ctx.translate(0, 10);
-        }
         const sway = airborne ? 0 : Math.sin(walk * 0.62) * 0.05;
         ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway + lean);
         wrappedBox(wrapping);
-        face(Math.max(worry, shock), airborne, happy, (clock() * 0.37 + x * 0.01) % 1 > 0.965, shock);
+        face(
+          Math.max(worry, shock),
+          airborne,
+          happy,
+          worry < 0.4 && !airborne && (clock() * 0.37 + x * 0.01) % 1 > 0.965,
+          shock
+        );
         ctx.translate(-3 * open, -22 * open);
         ctx.rotate(-0.22 * open);
         lid(wrapping, flushed);

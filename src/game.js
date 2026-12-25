@@ -47,7 +47,6 @@
     fallFrom: null,
     holding: false, // the player's finger
     pressed: false,
-    sincePress: 99,
 
     // Adding a trap.
     offered: [],
@@ -64,12 +63,12 @@
     freeze: 0,
     squash: 0,
     squashSpeed: 0,
-    spinFrames: 0,
     steps: 0,
     worry: 0,
     firedAt: {}, // when a toaster or a spatula last did something
     darkFloor: -1,
     darkSince: 0,
+    lightSince: Infinity, // and when it was light again
     tuggedAt: -9, // when the player last tried to hop out of honey
     scaredAt: -9, // when a trap last missed the egg by a hair
     posture: Trap.math.UPRIGHT, // see postureOf

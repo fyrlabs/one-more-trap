@@ -13,19 +13,28 @@
     return 1 + (overshoot + 1) * left * left * left + overshoot * left * left;
   };
 
-  // For drawings that react. swing: from 0 up to 1 and back to 0 in `seconds`. wobble: a shake that dies away.
+  // For drawings that react. swing: from 0 up to 1, fast, and back to 0 in `seconds`. wobble: a shake that dies away.
   // closeness: 1 when the gap is 0, down to 0 at `reach` on either side.
-  const swing = (since, seconds) => (since < seconds ? Math.sin(clamp(since / seconds, 0, 1) * Math.PI) : 0);
+  const swing = (since, seconds) => (since < seconds ? Math.sin(Math.sqrt(clamp(since / seconds, 0, 1)) * Math.PI) : 0);
   const wobble = (since, seconds = 0.5) => (since < seconds ? Math.sin(since * 45) * (1 - since / seconds) : 0);
   const closeness = (gap, reach) => Math.max(0, 1 - Math.abs(gap) / reach);
 
-  // How a runner holds itself, from one frame to the next. skids: its feet have slipped out from under it. When it hops off
-  // something slippery they stay out until it lands. lean: in radians, back when it skids, and into whatever slows it down.
-  const UPRIGHT = { lean: 0, skids: false };
-  function postureOf({ slide, slowed, grounded, backward }, before) {
-    const skids = grounded ? slide > 0 : before.skids && !backward,
+  // How a runner holds itself, from one frame to the next. It follows from what the rules did to it, so it needs to know
+  // of no trap. skids: its feet have slipped out from under it. When it hops off something slippery they stay out until it
+  // lands. lean: in radians, back when it skids, and into whatever slows it down. spin: a somersault, in radians. It turns
+  // one when it is thrown back high enough, and otherwise it flies back heels first.
+  const UPRIGHT = { lean: 0, skids: false, spin: 0 },
+    HIGH = 250, // units a second
+    FLIP_FRAMES = 27;
+  function postureOf({ slide, slowed, grounded, backward, vy }, before) {
+    const flips = backward && (before.spin > 0 || vy > HIGH),
+      skids = grounded ? slide > 0 : backward ? !flips : before.skids,
       lean = skids ? (grounded ? -0.42 : -0.62) : slowed ? 0.22 : 0;
-    return { lean: lerp(before.lean, lean, 0.3), skids };
+    return {
+      lean: lerp(before.lean, lean, 0.3),
+      skids,
+      spin: flips ? Math.min(TAU, before.spin + TAU / FLIP_FRAMES) : 0
+    };
   }
 
   Trap.math = { TAU, clamp, lerp, easeOut, easeOutBack, swing, wobble, closeness, UPRIGHT, postureOf };

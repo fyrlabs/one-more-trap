@@ -5,7 +5,7 @@
   const { LOOKS } = Trap.looks;
   const { EGGS, HIT_FRAMES } = Trap.config;
   const { WIDTH } = Trap.layout;
-  const { TAU, clamp, lerp, easeOut, swing, UPRIGHT, postureOf } = Trap.math;
+  const { lerp, easeOut, swing, UPRIGHT, postureOf } = Trap.math;
   const { INK, CREAM } = Trap.colors;
 
   const SLOT = 2, // the trap stands in the middle of the floor
@@ -136,7 +136,6 @@
         walk: frame.frames - 1,
         ...frame.posture,
         which: kind % EGGS,
-        spin: frame.backward ? clamp(sinceFired / 0.45, 0, 1) * TAU : 0,
         ...extra
       });
     }

@@ -49,7 +49,7 @@
 
     // Trails behind it.
     function string(walk) {
-      const wave = Math.sin(walk * 0.5) * 2;
+      const wave = Math.sin(walk * 0.35 + clock() * 6) * 2;
       ctx.beginPath();
       ctx.moveTo(-1, -3.5);
       ctx.quadraticCurveTo(-7, 0.5 + wave, -11, -4);
@@ -155,21 +155,27 @@
         { airborne = false, happy = false, legs: hasLegs = true, flushed = false, skids = false } = pose;
       at(x, y, () => {
         ctx.scale(scale * facing, scale);
+        if (spin) {
+          ctx.translate(0, -14);
+          ctx.rotate(-spin);
+          ctx.translate(0, 14);
+        }
         if (hasLegs) {
           string(walk);
           legs(walk, airborne, skids);
         }
         ctx.translate(0, -4);
         ctx.scale(1 - squash, 1 + squash);
-        if (spin) {
-          ctx.translate(0, -10);
-          ctx.rotate(-spin);
-          ctx.translate(0, 10);
-        }
         const sway = airborne ? 0 : Math.sin(walk * 0.62) * 0.07;
         ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway + lean);
         rubber(balloonOf(which), flushed);
-        face(Math.max(worry, shock), airborne, happy, (clock() * 0.37 + x * 0.01) % 1 > 0.965, shock);
+        face(
+          Math.max(worry, shock),
+          airborne,
+          happy,
+          worry < 0.4 && !airborne && (clock() * 0.37 + x * 0.01) % 1 > 0.965,
+          shock
+        );
       });
     }
 

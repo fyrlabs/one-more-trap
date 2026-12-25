@@ -342,10 +342,9 @@
     function snowGlobe({ now, sinceFired, gap, facing }) {
       const inside = Math.abs(gap) < 40 ? 1 : 0,
         gust = Math.max(inside, 1 - clamp(sinceFired / 1.2, 0, 1)),
-        time = now,
         AREA = 40;
       for (let i = 0; i < 16 + gust * 16; i++) {
-        const along = (i * 0.618034 + time * (0.35 + gust * 1.1)) % 1,
+        const along = (i * 0.618034 + now * 0.8) % 1,
           x = facing * (AREA - along * AREA * 2),
           y = -8 - ((i * 0.37) % 1) * 66 + Math.sin(along * 6 + i) * 4;
         ctx.globalAlpha = Math.min(1, Math.min(along, 1 - along) * 6) * (0.55 + gust * 0.4);
@@ -373,7 +372,7 @@
       ctx.closePath();
       fill(PINE);
       for (let i = 0; i < 6; i++) {
-        const angle = i * 1.9 + time * (1 + gust * 8);
+        const angle = i * 1.9 + now * 5;
         dot(Math.cos(angle) * 5.6, -12 + Math.sin(angle * 1.2) * 5.6, 0.9, WHITE);
       }
       ctx.restore();
@@ -486,7 +485,7 @@
         });
     }
 
-    // The end that a gift steps on goes up, every time.
+    // The end that a gift steps on goes down, and the other end kicks it back, every time.
     function seesaw({ sinceFired, facing }) {
       ctx.scale(facing, 1);
       if (sinceFired < 0.35)
@@ -508,7 +507,7 @@
       line(INK, 2.2);
       fill(YOLK);
       at(3, -4, () => {
-        ctx.rotate(-0.15 + swing(sinceFired, 0.5) * 0.8);
+        ctx.rotate(0.15 - swing(sinceFired, 0.5) * 0.8);
         roundRect(-18, -1.6, 34, 3.6, 1.6);
         line(INK, 2);
         fill(PINE_LIGHT);

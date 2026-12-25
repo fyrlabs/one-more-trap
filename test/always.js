@@ -2,7 +2,7 @@
 // frame to the next. Longer with LONG=1.
 const assert = require('assert'),
   test = require('node:test');
-const { load, rules, looks } = require('./load.js');
+const { load, rules, looks, config } = require('./load.js');
 const { stage } = require('./stage.js');
 const { randomFrom } = require('./random.js');
 const { PHONE, DAYS, onOneFloor } = require('./helpers.js');
@@ -141,8 +141,7 @@ test('a runner moves smoothly from one frame to the next, whatever it runs into'
       const moved = Math.hypot(now.x - before.x, now.y - before.y),
         turned = Math.abs(((turnOf(now) - turnOf(before) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
       assert(moved < FAR, `jumped ${moved.toFixed(1)}: ${where}`);
-      // A flip starts with two steps at once.
-      assert(turned < (now.sounds.includes('flip') ? 2 * TURN : TURN), `turned ${turned.toFixed(2)}: ${where}`);
+      assert(turned < TURN, `turned ${turned.toFixed(2)}: ${where}`);
       if (!now.sounds.length)
         assert(
           Math.abs(now.squash - before.squash) < STRETCH,
@@ -239,5 +238,40 @@ test('a hit is seen before anything flies apart, and what rolls or flies does no
         game.draw(1);
       }
       assert(Math.abs(places.at(-1) - places[0]) > 5, `${look}: ${TRAPS[kind]} stops at a hit`);
+    }
+});
+
+test('from one floor to the next and home, a runner never jumps or brakes in mid-air', () => {
+  for (const [look, date] of Object.entries(DAYS))
+    for (const press of [-1, 88, 92, 96, 100, 104]) {
+      const { game, state } = stage(...PHONE, { date }),
+        theme = game.theme(),
+        film = [];
+      let frame = null,
+        home = 0;
+      theme.runner = (x, y, { legs = true }) => {
+        if (legs) frame = { x, y };
+      };
+      state.kitchen = [];
+      game.launch();
+      for (let i = 0; i < 700 && state.mode !== 'pick'; i++) {
+        if (state.floor >= 0 && !state.fallLeft && state.egg.frames === press) game.press();
+        frame = null;
+        game.tick();
+        game.draw(1);
+        if (state.mode === 'won') home ||= i;
+        if (state.mode === 'won' && state.time - state.homeSince >= config.HOME_JUMP) break;
+        film.push(frame);
+      }
+      film.forEach((now, i) => {
+        const [first, before] = [film[i - 2], film[i - 1]];
+        if (!(now && before)) return;
+        const [far, down] = [Math.hypot(now.x - before.x, now.y - before.y), now.y - before.y];
+        assert(far < 12, `${look}: jumped ${far.toFixed(1)} at frame ${i}, hop at ${press}`);
+        // Only a landing stops a fall, and shelves are 104 apart.
+        const isLanding = Math.abs((now.y - game.view.shelfY(0)) % 104) < 3;
+        if (first && i < home && before.y - first.y > 3 && !isLanding)
+          assert(down > (before.y - first.y) * 0.6, `${look}: brakes at frame ${i}, hop at ${press}`);
+      });
     }
 });

@@ -78,7 +78,7 @@
         ctx.moveTo(root * facing, -2);
         ctx.quadraticCurveTo(((root + end) / 2) * facing, -top * 0.3, end * facing, -top);
         ctx.lineCap = 'round';
-        line(color, clamp(3.2 - (end - root) * 0.05, 1, 2.8) + tug * 0.8);
+        line(color, (clamp(3.2 - (end - root) * 0.05, 1, 2.8) + tug * 0.8) * clamp((SNAP - ahead) / 12, 0.1, 1));
       }
     };
 

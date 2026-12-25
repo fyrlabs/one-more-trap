@@ -130,7 +130,7 @@
       }
       ctx.globalAlpha = 1;
       at(0, -9, () => {
-        ctx.rotate((-frames * 80) / 60 / 9);
+        ctx.rotate(((-frames * 80) / 60 / 9) * facing);
         dot(0, 0, 9.5, WOOD_DARK);
         dot(0, 0, 7.8, WOOD);
         for (const [from, to] of [
