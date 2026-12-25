@@ -199,6 +199,24 @@ const tapper =
     game.draw();
   };
 
+test('the heading is level with the settings button', () => {
+  for (const size of [[320, 568], PHONE, SHORT, [1440, 900]]) {
+    const { game } = stage(...size, { date: SUMMER }),
+      { ctx } = game.brush,
+      { fillText } = ctx;
+    let middle;
+    ctx.fillText = (words, x, y) => {
+      if (words !== 'One More Trap') return;
+      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = ctx.measureText('T');
+      middle = y + (down - up) / 2;
+    };
+    game.draw();
+    ctx.fillText = fillText;
+    const [gear] = game.hotspots;
+    assert(Math.abs(middle - (gear.y + gear.height / 2)) < 1, size.join(' x '));
+  }
+});
+
 test('only the Play button or a key starts a round', () => {
   const played = stage(...SHORT),
     { game, state } = played,

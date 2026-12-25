@@ -4,6 +4,8 @@
   const { TAU } = Trap.math;
   const { INK } = Trap.colors;
 
+  const CAPITALS = 0.742; // how tall a capital of Bowlby One is, for its size
+
   Trap.makeBrush = ctx => {
     const fill = color => {
       ctx.fillStyle = color;
@@ -48,9 +50,9 @@
       ctx.font = `${weight} ${size}px "${font}", system-ui, sans-serif`;
     };
     const widthOf = words => ctx.measureText(words).width;
-    const write = (words, x, y, color, align) => {
+    const write = (words, x, y, color, align, baseline = 'middle') => {
       ctx.textAlign = align;
-      ctx.textBaseline = 'middle';
+      ctx.textBaseline = baseline;
       ctx.fillStyle = color;
       ctx.fillText(words, x, y);
     };
@@ -63,9 +65,10 @@
       setFont(size, 500);
       write(words, x, y, INK, 'center');
     };
+    // Headings are placed by the middle of their capitals. Browsers don't agree on where the middle of this lettering is.
     const title = (words, x, y, size) => {
       setFont(size, 400, 'Bowlby One');
-      write(words, x, y, INK, 'center');
+      write(words, x, y + (size * CAPITALS) / 2, INK, 'center', 'alphabetic');
     };
     // One line, made smaller only if it would be wider than `width`.
     const thinLine = (words, x, y, size, width) => {

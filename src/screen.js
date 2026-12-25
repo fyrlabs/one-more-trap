@@ -40,10 +40,11 @@
       }
     }
 
+    // The middle of the buttons is at y - 2, and so is everything beside them.
     function drawHeader() {
       const y = view.buttonsY,
         { mode, kind } = state;
-      if (mode === 'ready') titleLine(env.name, 192, y + 8, 26, 226);
+      if (mode === 'ready') titleLine(env.name, 192, y - 2, 26, 226);
       else drawCount(y);
       if ((mode === 'pick' || mode === 'build') && kind !== 'daily') {
         headerButton(BOARD_LEFT - 2, y - 24, 82, game.send);
@@ -65,11 +66,11 @@
     function drawCount(y) {
       const traps = state.kitchen.length,
         scale = state.mode === 'placed' ? 1 + 0.35 * (1 - easeOut(modeAge() / 0.35)) : 1;
-      at(MIDDLE, y, () => {
+      at(MIDDLE, y - 2, () => {
         ctx.scale(scale, scale);
         title(String(traps), 0, 0, 38);
       });
-      thinText(traps === 1 ? 'trap' : 'traps', MIDDLE, y + 28, 14.5);
+      thinText(traps === 1 ? 'trap' : 'traps', MIDDLE, y + 27, 14.5);
     }
 
     function headerButton(x, y, width, press) {
