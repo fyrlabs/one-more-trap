@@ -1,11 +1,8 @@
 // How a round goes for players of different skill, to see what a change does to the difficulty. Not a test.
 // Usage: node test/sim.js [look] [eggs] [traps in the first kitchen, 0 for the usual one] [rounds]
 const { rules, looks, fairness, kitchens } = require('./load.js');
-const { randomFrom } = require('./stage.js');
+const { randomFrom } = require('./random.js');
 
-const [look = 'kitchen', ...numbers] = process.argv.slice(2),
-  [eggsAtStart = 6, readyMade = 0, rounds = 40] = numbers.map(Number),
-  { body } = looks.LOOKS[look];
 const PLAYERS = [
   // name, how far off a press is in ms, chance of a slip, chance of not knowing what a new floor wants
   ['first-timer', 60, 0.12, 0.6],
@@ -23,8 +20,8 @@ const around = spread => (random() - 0.5) * spread;
 const median = values => values.sort((a, b) => a - b)[values.length >> 1];
 
 const planners = new Map();
-function plannerFor(traps) {
-  const name = kitchens.encode(traps);
+function plannerFor(traps, body) {
+  const name = body + kitchens.encode(traps);
   if (!planners.has(name)) planners.set(name, fairness.planner(traps, fairness.SLACK));
   return planners.get(name);
 }
@@ -41,8 +38,8 @@ function press(plan, { spread, slip, lost }) {
 }
 
 // Answers the frames it took, and the trap that broke the egg, if one did.
-function playFloor(traps, player) {
-  const planner = plannerFor(traps),
+function playFloor(traps, player, body) {
+  const planner = plannerFor(traps, body),
     egg = rules.newEgg(body);
   let frames = 0;
   for (let hops = 0; hops < 40; hops++) {
@@ -57,7 +54,7 @@ function playFloor(traps, player) {
   return { frames, killer: 'time' };
 }
 
-function addTrap(kitchen, builder) {
+function addTrap(kitchen, builder, look) {
   const { offered, spotsFor } = kitchens.offer(kitchen, random, look)();
   if (!offered.length) return false;
   const soft = offered.findIndex(kind => rules.SOFT.has(kind)),
@@ -68,7 +65,8 @@ function addTrap(kitchen, builder) {
   return true;
 }
 
-function playRound(player, builder) {
+// One round, from the first kitchen until the eggs are gone or nothing fits any more.
+function playRound(look, player, builder, { eggsAtStart = 6, readyMade = 0 } = {}) {
   const kitchen = readyMade ? kitchens.readyMade(readyMade, random, { look }) : kitchens.starter(look),
     timesMet = {},
     killers = {};
@@ -82,8 +80,9 @@ function playRound(player, builder) {
       const traps = rules.onFloor(kitchen, floor),
         name = floor + kitchens.encode(traps);
       timesMet[name] = (timesMet[name] || 0) + 1;
-      const { frames, killer } = playFloor(traps, { ...player, lost: player.lost / timesMet[name] });
-      seconds += frames * FRAME;
+      const played = playFloor(traps, { ...player, lost: player.lost / timesMet[name] }, looks.LOOKS[look].body),
+        { killer } = played;
+      seconds += played.frames * FRAME;
       if (!killer) continue;
       killers[killer] = (killers[killer] || 0) + 1;
       return false;
@@ -100,26 +99,43 @@ function playRound(player, builder) {
     }
     beaten = kitchen.length;
     seconds += 4;
-    if (!addTrap(kitchen, builder))
-      return { beaten, seconds, firstBreak: firstBreak ?? seconds, killers, isFull: true };
+    if (!addTrap(kitchen, builder, look)) break;
   }
-  return { beaten, seconds, firstBreak, killers, isFull: false };
+  return { beaten, seconds, firstBreak: firstBreak ?? seconds, killers, isFull: eggs > 0 };
 }
 
-for (const [name, spread, slip, lost] of PLAYERS)
-  for (const builder of BUILDERS) {
-    const played = Array.from({ length: rounds }, () => playRound({ spread, slip, lost }, builder)),
-      beaten = played.map(round => round.beaten).sort((a, b) => a - b),
-      at = part => beaten[Math.floor(part * (rounds - 1))],
-      killers = {};
-    for (const round of played)
-      for (const [killer, eggs] of Object.entries(round.killers)) killers[killer] = (killers[killer] || 0) + eggs;
-    console.log(
-      `${name.padEnd(12)}${builder.padEnd(7)}`,
-      `traps beaten (low, middle, high): ${at(0.1)} ${at(0.5)} ${at(0.9)}`.padEnd(45),
-      `first break: ${median(played.map(round => round.firstBreak)).toFixed(0)} s`.padEnd(20),
-      `round: ${(median(played.map(round => round.seconds)) / 60).toFixed(1)} min`.padEnd(18),
-      `full: ${played.filter(round => round.isFull).length}/${rounds}`.padEnd(12),
-      killers
-    );
-  }
+// What `rounds` rounds of one kind of player come to.
+function playRounds(look, [, spread, slip, lost], builder, rounds, options) {
+  const played = Array.from({ length: rounds }, () => playRound(look, { spread, slip, lost }, builder, options)),
+    beaten = played.map(round => round.beaten).sort((a, b) => a - b),
+    at = part => beaten[Math.floor(part * (rounds - 1))],
+    killers = {};
+  for (const round of played)
+    for (const [killer, eggs] of Object.entries(round.killers)) killers[killer] = (killers[killer] || 0) + eggs;
+  return {
+    beaten: [at(0.1), at(0.5), at(0.9)],
+    firstBreak: median(played.map(round => round.firstBreak)),
+    minutes: median(played.map(round => round.seconds)) / 60,
+    full: played.filter(round => round.isFull).length,
+    killers
+  };
+}
+
+module.exports = { PLAYERS, playRounds };
+
+if (require.main === module) {
+  const [look = 'kitchen', ...numbers] = process.argv.slice(2),
+    [eggsAtStart = 6, readyMade = 0, rounds = 40] = numbers.map(Number);
+  for (const player of PLAYERS)
+    for (const builder of BUILDERS) {
+      const result = playRounds(look, player, builder, rounds, { eggsAtStart, readyMade });
+      console.log(
+        `${player[0].padEnd(12)}${builder.padEnd(7)}`,
+        `traps beaten (low, middle, high): ${result.beaten.join(' ')}`.padEnd(45),
+        `first break: ${result.firstBreak.toFixed(0)} s`.padEnd(20),
+        `round: ${result.minutes.toFixed(1)} min`.padEnd(18),
+        `full: ${result.full}/${rounds}`.padEnd(12),
+        result.killers
+      );
+    }
+}

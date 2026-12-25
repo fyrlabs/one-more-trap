@@ -70,7 +70,8 @@
     firedAt: {}, // when a toaster or a spatula last did something
     darkFloor: -1,
     darkSince: 0,
-    tuggedAt: -9, // when the player last tried to hop out of syrup
+    tuggedAt: -9, // when the player last tried to hop out of honey
+    lean: 0, // how far the egg leans
     launchSince: -99, // moments the characters react to
     brokenSince: -99,
     homeSince: -99,

@@ -38,6 +38,11 @@
     balloon: { hop: 380, gravity: 1150 }
   };
 
+  // What comes down from the ceiling goes by a clock that starts when an egg lands on the floor, and is set so that one
+  // that only walks gets there while it is down. An egg that was held up, sped up or thrown back on the way comes at
+  // another moment, and may find it up. In frames, from when a walker gets there:
+  const FALL = { starts: -8, lands: -5, lifts: 5, clears: 10, isUp: 50, period: 76 };
+
   const slotAt = slot => 74 + 50 * slot;
 
   const newEgg = (body = 'egg') => ({
@@ -78,10 +83,6 @@
 
   const snowballSize = frames => Math.min(16, 7 + 8 * TICK * frames);
 
-  // What comes down from the ceiling goes by a clock that starts when an egg lands on the floor, and is set so that one
-  // that only walks gets there while it is down. An egg that was held up, sped up or thrown back on the way comes at
-  // another moment, and may find it up. In frames, from when a walker gets there:
-  const FALL = { starts: -8, lands: -5, lifts: 5, clears: 10, isUp: 50, period: 76 };
   const between = (now, from, to) => Math.max(0, Math.min(1, (now - from) / (to - from)));
 
   // `now` on that clock. It hangs still until its first fall.

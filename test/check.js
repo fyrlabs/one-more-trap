@@ -2,8 +2,8 @@
 const assert = require('assert'),
   test = require('node:test');
 const { rules, looks, fairness, kitchens, layout, config } = require('./load.js');
-const { stage, autoplay, random, randomFrom } = require('./stage.js');
-const { getsThrough, pairsOf } = require('./pairs.js');
+const { stage, autoplay, random } = require('./stage.js');
+const { getsThrough, pairsOf, keepsOldLinks } = require('./measure.js');
 
 const PHONE = [390, 760],
   SHORT = [390, 722]; // no spare height, so everything is at its usual place
@@ -566,7 +566,7 @@ test('traps change each other, for better and for worse, in every look', () => {
     // every spot, so that a player can count on it.
     const falls = LOOKS[look].kinds.map(kind => rules.TRAPS[kind]).find(id => rules.FALLING.has(rules.KIND[id]));
     for (const soft of ['butter', 'syrup'].filter(id => LOOKS[look].kinds.includes(rules.KIND[id])))
-      assert.deepStrictEqual([...helps[`${soft} > ${falls}`]], [1, 2, 3, 4], `${look}: ${soft}`);
+      assert.deepStrictEqual(helps[`${soft} > ${falls}`], [1, 2, 3, 4], `${look}: ${soft}`);
   }
   // No trap knows another one, so the same pair can help and three can undo it: butter makes up for what syrup lost.
   const { syrup, butter, chopper } = rules.KIND,
@@ -574,6 +574,28 @@ test('traps change each other, for better and for worse, in every look', () => {
   assert(!getsThrough(floor(null, null, null, chopper), 'egg'));
   assert(getsThrough(floor(null, syrup, null, chopper), 'egg'));
   assert(!getsThrough(floor(butter, syrup, null, chopper), 'egg'));
+});
+
+test('a runner leans back when it skids and into it when it is stuck, in every look', () => {
+  for (const [date, id, isRight] of [
+    [SUMMER, 'butter', lean => lean < -0.3],
+    [CHRISTMAS, 'butter', lean => lean < -0.3],
+    [SUMMER, 'syrup', lean => lean > 0.15],
+    [CHRISTMAS, 'syrup', lean => lean > 0.15],
+    [NEW_YEAR, 'syrup', lean => lean > 0.15]
+  ]) {
+    const { game, state } = stage(...PHONE, { date });
+    state.kitchen = [{ floor: 0, slot: 0, kind: rules.KIND[id] }];
+    game.launch();
+    const leans = [];
+    while (state.floor < 1) {
+      game.tick();
+      game.draw(1);
+      leans.push(state.lean);
+    }
+    assert(leans.some(isRight), id);
+    assert(Math.abs(leans.at(-1)) < 0.05, id + ', upright again');
+  }
 });
 
 test('what falls from the ceiling is drawn where it is', () => {
@@ -663,25 +685,7 @@ test('a link brings its look, on any day, and also when holiday looks are off', 
 });
 
 test('links from before looks had their own traps play as they did', () => {
-  // A long game of random floors and presses with the twelve traps of the first version, summed up in one number. It is
-  // the number that version gives.
-  const random = randomFrom(2026),
-    below = n => Math.floor(random() * n);
-  let sum = 0;
-  for (let floor = 0; floor < 4000; floor++) {
-    const traps = [0, 1, 2, 3, 4].filter(() => random() < 0.6).map(slot => ({ floor: 0, slot, kind: below(12) })),
-      egg = rules.newEgg();
-    let hold = 0,
-      result = 'run';
-    for (let i = 0; i < 400 && result === 'run'; i++) {
-      const pressed = random() < 0.03;
-      if (pressed) hold = 1 + below(34);
-      result = rules.step(egg, traps, { pressed, held: hold-- > 0 });
-      sum = (sum * 31 + Math.round(egg.distance * 1000) + Math.round(egg.height * 1000)) % 1000000007;
-    }
-    sum = (sum * 31 + (result.brokenBy ?? 7)) % 1000000007;
-  }
-  assert.strictEqual(sum, 634465635);
+  assert(keepsOldLinks());
 
   // The old spatula flips once, then lets the egg pass.
   const { state } = stage(...PHONE, { hash: '#h-ckhanbra' });

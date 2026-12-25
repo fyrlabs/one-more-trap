@@ -19,5 +19,9 @@
   const wobble = (since, seconds = 0.5) => (since < seconds ? Math.sin(since * 45) * (1 - since / seconds) : 0);
   const closeness = (gap, reach) => Math.max(0, 1 - Math.abs(gap) / reach);
 
-  Trap.math = { TAU, clamp, lerp, easeOut, easeOutBack, swing, wobble, closeness };
+  // How far a runner leans, in radians: back when it skids, and into it when it is stuck. It gets there in a few frames.
+  const leanOf = ({ slide, stuck, grounded }, before) =>
+    lerp(before, slide > 0 ? (grounded ? -0.42 : -0.2) : stuck ? 0.22 : 0, 0.3);
+
+  Trap.math = { TAU, clamp, lerp, easeOut, easeOutBack, swing, wobble, closeness, leanOf };
 })((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

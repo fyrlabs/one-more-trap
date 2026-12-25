@@ -5,14 +5,17 @@
 // sinceHit: seconds since it broke an egg. gap: how far the egg is past its middle, less than 0 before it gets there, and
 // height: how high the egg is above the shelf. frames: how long the egg has been on this floor. facing: 1 when the egg runs
 // to the right, -1 to the left. off: true for a light switch that was pressed. tug: 0 to 1 while the egg tries to hop out
-// of syrup. fall: where something that comes down from the ceiling is, {bottom, top, since}, see src/rules.js.
+// of honey. fall: where something that comes down from the ceiling is, {bottom, top, since}, see src/rules.js.
 (function (Trap) {
   const { TAU, clamp, swing, wobble, closeness } = Trap.math;
   const { INK, CREAM, STEEL, STEEL_DARK, YOLK, RED, WOOD, WOOD_DARK, WHITE } = Trap.colors;
 
-  const HOLE = '#147570'; // the wall, seen through a hole
+  const HOLE = '#147570', // the wall, seen through a hole
+    HONEY = '#e8951a',
+    HONEY_DARK = '#a85a0c',
+    HONEY_LIGHT = '#ffc94f';
 
-  Trap.kitchenTraps = ({ ctx, line, roundRect, box, circle, dot, at, fill }) => {
+  Trap.kitchenTraps = ({ ctx, line, roundRect, box, circle, dot, oval, at, fill, stickyStrings }) => {
     // They stab up at an egg that hops over them, and ring when they get one.
     function forks({ gap, sinceHit }) {
       const stab = closeness(gap, 24) * 3;
@@ -180,27 +183,47 @@
       ctx.globalAlpha = 1;
     }
 
-    // Pulls threads from an egg that wades through it.
-    function syrup({ now, gap, height, facing, tug }) {
-      if (Math.abs(gap) < 36 && height < 14)
-        for (const root of [-7, -1, 6]) {
-          const feet = gap * facing,
-            thin = clamp((36 - Math.abs(gap)) / 14, 0, 1);
-          ctx.beginPath();
-          ctx.moveTo(clamp(feet + root * 2.2, -19, 19), -2);
-          ctx.quadraticCurveTo(feet + root * 1.6, -3, feet + root * 0.6, -4 - height - tug * 7);
-          ctx.lineCap = 'round';
-          line('#c9652f', (2.8 + tug * 1.6) * thin);
-        }
+    // Holds on to an egg that wades through it, with long strings.
+    function honey({ now, gap, height, facing, tug }) {
+      stickyStrings(gap, height, facing, tug, HONEY_LIGHT);
+      dipper(now);
       ctx.beginPath();
       ctx.moveTo(-23, 1);
-      ctx.quadraticCurveTo(-21, -5, -11, -5);
-      ctx.quadraticCurveTo(0, -7.5 - Math.sin(now * 2) * 0.8, 11, -5);
-      ctx.quadraticCurveTo(21, -5, 23, 1);
+      ctx.quadraticCurveTo(-23.5, -5, -16, -5);
+      ctx.quadraticCurveTo(-8, -9.5 - Math.sin(now * 2) * 0.8, 0, -7);
+      ctx.quadraticCurveTo(7, -8.5 + Math.sin(now * 2) * 0.8, 13, -5.4);
+      ctx.quadraticCurveTo(23.5, -5.5, 23, 1);
       ctx.closePath();
-      fill('#a4481c');
-      box(-12, -4.5, 13, 1.8, 0.9, '#e08a4e');
-      dot(12, -3 - Math.abs(Math.sin(now * 1.7)) * 3, 1.7, '#c9652f');
+      ctx.lineJoin = 'round';
+      line(HONEY_DARK, 2.4);
+      fill(HONEY);
+      for (const [x, y, width] of [
+        [-15, -2.8, 9],
+        [2, -4.6, 12],
+        [16, -2.4, 6]
+      ]) {
+        ctx.beginPath();
+        ctx.moveTo(x - width / 2, y);
+        ctx.quadraticCurveTo(x, y - 2.6, x + width / 2, y);
+        ctx.lineCap = 'round';
+        line(HONEY_LIGHT, 2);
+      }
+    }
+
+    // The wooden stick that stands in the honey, with a drop that runs down it again and again.
+    function dipper(now) {
+      const run = (now * 0.45) % 1;
+      at(5, -5, () => {
+        ctx.rotate(0.32);
+        box(-1.5, -31, 3, 20, 1.5, INK);
+        box(-0.8, -30.4, 1.6, 20, 0.8, WOOD);
+        roundRect(-6, -14, 12, 17, 5);
+        line(INK, 2.4);
+        fill(HONEY);
+        for (let i = 0; i < 4; i++) box(-6, -12.4 + i * 3.6, 12, 1.5, 0.7, WOOD_DARK);
+        box(-4, -13, 1.8, 9, 0.9, HONEY_LIGHT);
+        oval(4.6, -11 + run * 11, 1.8, 2.4 + run, HONEY_LIGHT);
+      });
     }
 
     // Shakes, and puffs out a cloud.
@@ -345,7 +368,7 @@
       toaster,
       pin,
       butter,
-      syrup,
+      syrup: honey,
       pepper,
       grater,
       mouse,

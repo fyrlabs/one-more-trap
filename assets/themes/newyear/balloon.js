@@ -19,10 +19,11 @@
   Trap.newYearBalloon = ({ ctx, fill, line, box, dot, oval, at }, { clock }) => {
     const balloonOf = which => BALLOONS[(which ?? 0) % BALLOONS.length];
 
-    function legs(walk, airborne) {
+    function legs(walk, airborne, skids) {
       for (const side of [-1, 1]) {
-        const reach = airborne ? side * 1.5 + 2 : Math.sin(walk * 0.62) * side * 5.5,
-          lift = airborne ? -3 : Math.max(0, Math.cos(walk * 0.62) * side) * -2.5,
+        const step = skids ? 0 : walk * 0.62,
+          reach = airborne ? side * 1.5 + 2 : skids ? 6 + side * 2.5 : Math.sin(step) * side * 5.5,
+          lift = airborne ? -3 : skids ? side - 1 : Math.max(0, Math.cos(step) * side) * -2.5,
           footX = side * 3 + reach,
           footY = -1.2 + lift + (airborne ? 1 : 0);
         ctx.beginPath();
@@ -125,13 +126,24 @@
 
     // Takes the same pose as the egg.
     function balloon(x, y, pose = {}) {
-      const { facing = 1, scale = 1, squash = 0, walk = 0, worry = 0, vy = 0, spin = 0, which } = pose,
-        { airborne = false, happy = false, legs: hasLegs = true, flushed = false } = pose;
+      const {
+          facing = 1,
+          scale = 1,
+          squash = 0,
+          walk = 0,
+          worry = 0,
+
+          vy = 0,
+          spin = 0,
+          lean = 0,
+          which
+        } = pose,
+        { airborne = false, happy = false, legs: hasLegs = true, flushed = false, skids = false } = pose;
       at(x, y, () => {
         ctx.scale(scale * facing, scale);
         if (hasLegs) {
           string(walk);
-          legs(walk, airborne);
+          legs(walk, airborne, skids);
         }
         ctx.translate(0, -4);
         ctx.scale(1 - squash, 1 + squash);
@@ -141,7 +153,7 @@
           ctx.translate(0, 10);
         }
         const sway = airborne ? 0 : Math.sin(walk * 0.62) * 0.07;
-        ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway);
+        ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway + lean);
         rubber(balloonOf(which), flushed);
         face(worry, airborne, happy, (clock() * 0.37 + x * 0.01) % 1 > 0.965);
       });

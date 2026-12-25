@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // Short names for the canvas calls that drawing needs all the time.
 (function (Trap) {
-  const { TAU } = Trap.math;
+  const { TAU, clamp } = Trap.math;
   const { INK } = Trap.colors;
 
   const CAPITALS = 0.742; // how tall a capital of Bowlby One is, for its size
@@ -44,6 +44,36 @@
       ctx.translate(x, y);
       draw();
       ctx.restore();
+    };
+
+    // What more than one look needs, so that a skid reads the same in all of them.
+    //
+    // Behind a runner that skids, whose feet are at (x, y). They flicker with `steps`, any number that goes up.
+    const speedLines = (x, y, facing, steps) => {
+      for (let i = 0; i < 5; i++) {
+        const length = 12 + 11 * Math.abs(Math.sin(steps * 0.45 + i * 2.1)),
+          near = x - facing * (12 + (i % 2) * 5);
+        ctx.beginPath();
+        ctx.moveTo(near, y - 3 - i * 4.6);
+        ctx.lineTo(near - facing * length, y - 3 - i * 4.6);
+        ctx.lineCap = 'round';
+        line(`rgba(255,255,255,${i % 2 ? 0.35 : 0.6})`, 2);
+      }
+    };
+    // From a puddle around (0, 0) to a runner that is `ahead` of it, until they snap. tug: 0 to 1 while it tries to hop.
+    const stickyStrings = (ahead, height, facing, tug, color) => {
+      const SNAP = 50;
+      if (ahead < -30 || ahead > SNAP || height > 14) return;
+      for (let i = 0; i < 3; i++) {
+        const root = clamp(ahead - 12 - i * 8, -21, 21 - i * 9),
+          end = ahead - 7,
+          top = height + 4 + i * 6 + tug * 5;
+        ctx.beginPath();
+        ctx.moveTo(root * facing, -2);
+        ctx.quadraticCurveTo(((root + end) / 2) * facing, -top * 0.3, end * facing, -top);
+        ctx.lineCap = 'round';
+        line(color, clamp(3.2 - (end - root) * 0.05, 1, 2.8) + tug * 0.8);
+      }
     };
 
     const setFont = (size, weight = 700, font = 'Rubik') => {
@@ -103,6 +133,8 @@
       dot,
       oval,
       at,
+      speedLines,
+      stickyStrings,
       setFont,
       widthOf,
       text,

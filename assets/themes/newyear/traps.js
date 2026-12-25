@@ -12,7 +12,7 @@
     VIOLET = '#a98af0',
     PAPERS = [YOLK, PINK, MINT, BLUE, WHITE];
 
-  Trap.newYearTraps = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at }) => {
+  Trap.newYearTraps = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at, stickyStrings }) => {
     function polygon(points) {
       ctx.beginPath();
       for (const [x, y] of points) ctx.lineTo(x, y);
@@ -251,16 +251,7 @@
     // Thick and piped, with sprinkles in it.
     // Pulls threads from a balloon that wades through it.
     function frosting({ now, gap, height, facing, tug }) {
-      if (Math.abs(gap) < 36 && height < 14)
-        for (const root of [-7, -1, 6]) {
-          const feet = gap * facing,
-            thin = clamp((36 - Math.abs(gap)) / 14, 0, 1);
-          ctx.beginPath();
-          ctx.moveTo(clamp(feet + root * 2.2, -19, 19), -2);
-          ctx.quadraticCurveTo(feet + root * 1.6, -3, feet + root * 0.6, -4 - height - tug * 7);
-          ctx.lineCap = 'round';
-          line('#ffd6e3', (3.2 + tug * 1.6) * thin);
-        }
+      stickyStrings(gap, height, facing, tug, '#ffd6e3');
       const breath = Math.sin(now * 2) * 0.7;
       ctx.beginPath();
       ctx.moveTo(-23, 1);

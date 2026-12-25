@@ -199,6 +199,7 @@
             vy: -300,
             worry: 0.6,
             squash: 0.12,
+            lean: state.lean * (1 - part),
             which: whichEgg()
           }
         );
@@ -210,32 +211,34 @@
         distance = lerp(before.distance, egg.distance, view.between),
         height = lerp(before.height, egg.height, view.between),
         shelf = view.shelfY(floor),
-        sneezing = egg.sneezeIn > 0,
-        tug = egg.stuck ? swing(state.time - state.tuggedAt, 0.3) : 0,
-        tremble = sneezing || tug ? Math.sin(state.time * 60) : 0;
+        tug = egg.stuck ? swing(state.time - state.tuggedAt, 0.3) : 0;
       ctx.globalAlpha = 0.22;
       oval(view.alongX(floor, distance), shelf + 0.5, 9 - height * 0.06, 2, '#04302d');
       ctx.globalAlpha = 1;
-      if (egg.slide > 0)
-        for (let i = 1; i < 4; i++)
-          box(
-            view.alongX(floor, distance - 10 - i * 8) - 4,
-            shelf - height - 6 - i * 4,
-            9,
-            2,
-            1,
-            'rgba(255,255,255,.4)'
-          );
-      game.theme().runner(view.alongX(floor, distance) + tremble, shelf - height - tug * 4, {
+      drawRunner(egg, view.alongX(floor, distance), shelf - height, tug, {
         facing: view.facing(floor),
-        airborne: !egg.grounded,
-        vy: egg.vy,
         walk: state.steps,
         squash: state.squash,
         spin: egg.backward ? clamp(state.spinFrames / 27, 0, 1) * TAU : 0,
-        worry: tremble ? 1 : state.worry,
-        flushed: sneezing,
+        lean: state.lean,
+        worry: state.worry,
         which: whichEgg()
+      });
+    }
+
+    // How a runner looks after what the rules have done to it. Also for the cards.
+    function drawRunner(egg, x, y, tug, pose) {
+      const sneezing = egg.sneezeIn > 0,
+        skids = egg.slide > 0,
+        trembles = sneezing || tug > 0;
+      if (skids) brush.speedLines(x, y, pose.facing, egg.frames);
+      game.theme().runner(x + (trembles ? Math.sin(egg.frames) : 0), y - tug * 4, {
+        airborne: !egg.grounded,
+        vy: egg.vy,
+        flushed: sneezing,
+        skids,
+        ...pose,
+        worry: trembles ? 1 : skids ? Math.max(0.6, pose.worry || 0) : pose.worry
       });
     }
 
@@ -271,6 +274,6 @@
       else dot(bit.x, bit.y, bit.size, bit.color || bits.colors[bit.number % bits.colors.length]);
     }
 
-    Object.assign(game, { drawKitchen, drawAction, drawTrapAt, drawDarkness });
+    Object.assign(game, { drawKitchen, drawAction, drawTrapAt, drawRunner, drawDarkness });
   };
 })((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

@@ -20,10 +20,11 @@
   Trap.christmasGift = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at }, clock) => {
     const wrappingOf = which => WRAPPINGS[(which ?? 0) % WRAPPINGS.length];
 
-    function legs(walk, airborne) {
+    function legs(walk, airborne, skids) {
       for (const side of [-1, 1]) {
-        const reach = airborne ? side * 1.5 + 2 : Math.sin(walk * 0.62) * side * 5.5,
-          lift = airborne ? -3 : Math.max(0, Math.cos(walk * 0.62) * side) * -2.5,
+        const step = skids ? 0 : walk * 0.62,
+          reach = airborne ? side * 1.5 + 2 : skids ? 6 + side * 2.5 : Math.sin(step) * side * 5.5,
+          lift = airborne ? -3 : skids ? side - 1 : Math.max(0, Math.cos(step) * side) * -2.5,
           footX = side * 3 + reach,
           footY = -1.2 + lift + (airborne ? 1 : 0);
         ctx.beginPath();
@@ -108,12 +109,24 @@
 
     // Takes the same pose as the egg, and `open`: how far the lid is off, 0 to 1. It ends up on the toy.
     function gift(x, y, pose = {}) {
-      const { facing = 1, scale = 1, squash = 0, walk = 0, worry = 0, vy = 0, spin = 0, open = 0, which } = pose,
-        { airborne = false, happy = false, legs: hasLegs = true, flushed = false } = pose,
+      const {
+          facing = 1,
+          scale = 1,
+          squash = 0,
+          walk = 0,
+          worry = 0,
+
+          vy = 0,
+          spin = 0,
+          lean = 0,
+          open = 0,
+          which
+        } = pose,
+        { airborne = false, happy = false, legs: hasLegs = true, flushed = false, skids = false } = pose,
         wrapping = wrappingOf(which);
       at(x, y, () => {
         ctx.scale(scale * facing, scale);
-        if (hasLegs) legs(walk, airborne);
+        if (hasLegs) legs(walk, airborne, skids);
         ctx.translate(0, -4);
         ctx.scale(1 - squash * 0.8, 1 + squash);
         if (spin) {
@@ -122,7 +135,7 @@
           ctx.translate(0, 10);
         }
         const sway = airborne ? 0 : Math.sin(walk * 0.62) * 0.05;
-        ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway);
+        ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway + lean);
         wrappedBox(wrapping);
         face(worry, airborne, happy, (clock() * 0.37 + x * 0.01) % 1 > 0.965);
         ctx.translate(-3 * open, -22 * open);

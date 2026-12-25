@@ -5,7 +5,7 @@
   const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
   const { LOOKS } = Trap.looks;
   const { BOARD_LEFT } = Trap.layout;
-  const { lerp } = Trap.math;
+  const { lerp, leanOf } = Trap.math;
 
   // Seconds between one thing and the next.
   const AFTER_BREAK = 0.62,
@@ -45,7 +45,8 @@
         darkFloor: -1,
         spinFrames: 0,
         squash: 0,
-        squashSpeed: 0
+        squashSpeed: 0,
+        lean: 0
       });
       state.launchSince = state.time;
       setMode('run');
@@ -106,6 +107,7 @@
       state.floor++;
       Object.assign(state.egg, newRunner());
       state.squash = SQUASH.drop;
+      state.lean = 0;
       game.sounds.thud();
       puff();
     }
@@ -120,6 +122,7 @@
       const held = state.holding || state.sincePress < TAP_HOLD,
         result = step(egg, traps, { pressed, held }, events);
       if (egg.grounded) state.steps++;
+      state.lean = leanOf(egg, state.lean);
       for (const event of events) show(event, traps[event.index]);
       if (state.spinFrames && egg.backward) state.spinFrames++;
       const isNear = trap => slotAt(trap.slot) > egg.distance && slotAt(trap.slot) - egg.distance < 62;

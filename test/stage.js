@@ -1,6 +1,7 @@
 // Runs the real game on an off-screen canvas, for the tests and for the pictures.
 const { createCanvas, GlobalFonts } = require('@napi-rs/canvas');
 const { fairness, rules, makeGame } = require('./load.js');
+const { randomFrom } = require('./random.js');
 
 GlobalFonts.registerFromPath(
   require.resolve('@fontsource/bowlby-one/files/bowlby-one-latin-400-normal.woff2'),
@@ -9,10 +10,6 @@ GlobalFonts.registerFromPath(
 for (const weight of [500, 700])
   GlobalFonts.registerFromPath(require.resolve(`@fontsource/rubik/files/rubik-latin-${weight}-normal.woff2`), 'Rubik');
 
-// The same numbers on every run, so a failure can be repeated.
-function randomFrom(seed) {
-  return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-}
 const random = randomFrom(11);
 
 // saved: what an earlier visit left behind. Pass the same object again to come back.

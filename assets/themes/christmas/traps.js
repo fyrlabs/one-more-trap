@@ -17,7 +17,7 @@
     PINE_LIGHT = '#35b57c',
     BULBS = [YOLK, '#ff9db4', '#74b9f0', '#7fe0a8'];
 
-  Trap.christmasTraps = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at }) => {
+  Trap.christmasTraps = ({ ctx, fill, line, roundRect, box, circle, dot, oval, at, stickyStrings }) => {
     // Three prickly leaves and berries. Low: a short hop clears them.
     // The leaves spread their prickles at a gift that comes near.
     function holly({ now, gap, sinceHit }) {
@@ -308,16 +308,7 @@
     // Round, thick and pink, with half a lollipop melting in it.
     // Pulls threads from a gift that wades through it.
     function stickyCandy({ now, gap, height, facing, tug }) {
-      if (Math.abs(gap) < 36 && height < 14)
-        for (const root of [-7, -1, 6]) {
-          const feet = gap * facing,
-            thin = clamp((36 - Math.abs(gap)) / 14, 0, 1);
-          ctx.beginPath();
-          ctx.moveTo(clamp(feet + root * 2.2, -19, 19), -2);
-          ctx.quadraticCurveTo(feet + root * 1.6, -3, feet + root * 0.6, -4 - height - tug * 7);
-          ctx.lineCap = 'round';
-          line(CANDY_LIGHT, (3 + tug * 1.6) * thin);
-        }
+      stickyStrings(gap, height, facing, tug, CANDY_LIGHT);
       const breath = Math.sin(now * 2) * 0.8;
       at(-3, -6, () => {
         ctx.rotate(0.5);

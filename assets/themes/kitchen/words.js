@@ -34,7 +34,7 @@
       toaster: { name: 'Toaster', does: 'Pops the egg into the air', tip: 'Pops you up' },
       pin: { name: 'Rolling pin', does: 'Rolls toward the egg', tip: 'Rolls at you' },
       butter: { name: 'Butter', does: 'Makes the egg slide fast', tip: 'Makes you slide' },
-      syrup: { name: 'Syrup', does: 'Slow and sticky, no hopping', tip: 'No hopping' },
+      syrup: { name: 'Honey', does: 'Slow and sticky, no hopping', tip: 'No hopping' },
       pepper: { name: 'Pepper', does: 'A big sneeze, a moment later', tip: 'Makes you sneeze' },
       grater: { name: 'Grater', does: 'Much taller than forks', tip: 'Hop high' },
       mouse: { name: 'Mouse', does: 'Runs ahead of the egg', tip: 'Runs ahead of you' },

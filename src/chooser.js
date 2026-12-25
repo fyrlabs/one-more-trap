@@ -5,7 +5,7 @@
   const { LOOKS } = Trap.looks;
   const { EGGS } = Trap.config;
   const { WIDTH } = Trap.layout;
-  const { TAU, clamp, lerp, easeOut, swing } = Trap.math;
+  const { TAU, clamp, lerp, easeOut, swing, leanOf } = Trap.math;
   const { INK, CREAM } = Trap.colors;
 
   const SLOT = 2, // the trap stands in the middle of the floor
@@ -44,7 +44,8 @@
     }
     let sinceHop = -1,
       firedAt = null,
-      tuggedAt = -99;
+      tuggedAt = -99,
+      lean = 0;
     while (frames.length < LONGEST && egg.distance < MIDDLE + 96) {
       const events = [],
         gap = egg.distance - trapAt(kind, MIDDLE, egg.frames);
@@ -54,8 +55,10 @@
       if (sinceHop >= 0) sinceHop++;
       if (events.some(event => event.index === 0)) firedAt = frames.length;
       if (events.some(event => event.type === 'strain')) tuggedAt = frames.length;
+      lean = leanOf(egg, lean);
       frames.push({
         ...egg,
+        lean,
         x: egg.distance - MIDDLE,
         trapX: trapAt(kind, MIDDLE, egg.frames) - MIDDLE,
         firedAt,
@@ -112,7 +115,7 @@
       );
       if (isDark)
         game.drawDarkness(-200, -120, 400, 121, frame.x, -frame.height - 14, lerp(200, 30, easeOut(sinceFired / 0.25)));
-      if (!isOver) drawLoopEgg(kind, frame, index, sinceFired, tug);
+      if (!isOver) drawLoopEgg(kind, frame, sinceFired, tug);
       else if (breaks)
         game.theme().broken({
           x: frame.x,
@@ -125,14 +128,11 @@
       ctx.restore();
     }
 
-    function drawLoopEgg(kind, frame, index, sinceFired, tug) {
-      const sneezing = frame.sneezeIn > 0;
-      game.theme().runner(frame.x + (sneezing || tug ? Math.sin(index) : 0), -frame.height - tug * 4, {
-        airborne: !frame.grounded,
-        vy: frame.vy,
+    function drawLoopEgg(kind, frame, sinceFired, tug) {
+      game.drawRunner(frame, frame.x, -frame.height, tug, {
+        facing: 1,
         walk: frame.frames - 1,
-        worry: sneezing || tug ? 1 : 0,
-        flushed: sneezing,
+        lean: frame.lean,
         which: kind % EGGS,
         spin: frame.backward ? clamp(sinceFired / 0.45, 0, 1) * TAU : 0
       });

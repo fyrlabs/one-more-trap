@@ -17,10 +17,11 @@
       ctx.closePath();
     }
 
-    function eggLegs(walk, airborne) {
+    function eggLegs(walk, airborne, skids) {
       for (const side of [-1, 1]) {
-        const reach = airborne ? side * 1.5 + 2 : Math.sin(walk * 0.62) * side * 5.5,
-          lift = airborne ? -3 : Math.max(0, Math.cos(walk * 0.62) * side) * -2.5,
+        const step = skids ? 0 : walk * 0.62,
+          reach = airborne ? side * 1.5 + 2 : skids ? 6 + side * 2.5 : Math.sin(step) * side * 5.5,
+          lift = airborne ? -3 : skids ? side - 1 : Math.max(0, Math.cos(step) * side) * -2.5,
           footX = side * 2.2 + reach,
           footY = -1.2 + lift + (airborne ? 1 : 0);
         ctx.beginPath();
@@ -58,13 +59,13 @@
 
     // (x, y) is the underside. facing: 1 is right. walk: steps taken so far. squash: above 0 is taller, below 0 flatter.
     // spin: how far around, in radians. worry: 0 to 1.
-    // flushed: about to sneeze.
+    // lean: in radians, above 0 is forward. skids: on butter. flushed: about to sneeze.
     function egg(x, y, pose = {}) {
-      const { facing = 1, scale = 1, squash = 0, walk = 0, worry = 0, vy = 0, spin = 0 } = pose,
-        { airborne = false, happy = false, legs = true, flushed = false } = pose;
+      const { facing = 1, scale = 1, squash = 0, walk = 0, worry = 0, vy = 0, spin = 0, lean = 0 } = pose,
+        { airborne = false, happy = false, legs = true, flushed = false, skids = false } = pose;
       at(x, y, () => {
         ctx.scale(scale * facing, scale);
-        if (legs) eggLegs(walk, airborne);
+        if (legs) eggLegs(walk, airborne, skids);
         ctx.translate(0, -4);
         ctx.scale(1 - squash * 0.8, 1 + squash);
         if (spin) {
@@ -73,7 +74,7 @@
           ctx.translate(0, 11);
         }
         const sway = airborne ? 0 : Math.sin(walk * 0.62) * 0.05;
-        ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway);
+        ctx.rotate(clamp(vy / 2600, -0.16, 0.16) * -1 + sway + lean);
         eggOutline();
         line(INK, 3.4);
         eggOutline();
