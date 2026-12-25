@@ -89,43 +89,49 @@ test('it makes no difference which trap was placed first', () => {
   }
 });
 
+// A game in each look, and what it draws of the runner and plays at each step. Made once: a canvas takes a lot of memory.
+const films = Object.fromEntries(
+  Object.entries(DAYS).map(([look, date]) => {
+    const { game, state, canvas } = stage(...PHONE, { date }),
+      theme = game.theme(),
+      draw = theme.runner,
+      now = { frame: null, sounds: [] };
+    theme.runner = (x, y, pose) => {
+      if (state.mode === 'run' && 'walk' in pose) now.frame = { x, y, ...pose };
+      draw(x, y, pose);
+    };
+    for (const [name, play] of Object.entries(game.sounds))
+      if (typeof play === 'function')
+        game.sounds[name] = (...values) => {
+          now.sounds.push(name);
+          play(...values);
+        };
+    return [look, { game, state, now, wipe: () => (canvas.width += 0) }];
+  })
+);
 // Everything that is drawn of the runner, frame by frame, in a real game with these traps and taps.
 function filmOf(look, kitchen, taps, ticks) {
-  const { game, state } = stage(...PHONE, { date: DAYS[look] }),
-    theme = game.theme(),
-    draw = theme.runner,
+  const { game, state, now, wipe } = films[look],
     film = [];
-  let frame = null;
-  theme.runner = (x, y, pose) => {
-    if (state.mode === 'run' && 'walk' in pose) frame = { x, y, ...pose };
-    draw(x, y, pose);
-  };
-  state.kitchen = kitchen;
+  game.newGame(kitchen, { look });
   game.launch();
-  const sounds = [];
-  for (const [name, play] of Object.entries(game.sounds))
-    if (typeof play === 'function')
-      game.sounds[name] = (...values) => {
-        sounds.push(name);
-        play(...values);
-      };
   for (let i = 0; i < ticks && state.mode === 'run'; i++) {
     const { pressed, held } = taps();
     if (pressed) game.press();
     else if (!held) game.release();
-    sounds.length = 0;
-    frame = null;
+    Object.assign(now, { frame: null, sounds: [] });
     game.tick();
     game.view.between = 1;
     game.drawAction();
-    film.push(frame && { ...frame, floor: state.floor, sounds: [...sounds] });
+    film.push(now.frame && { ...now.frame, floor: state.floor, sounds: now.sounds });
+    if (i % 100 === 0) wipe(); // or the canvas keeps every line it was asked to draw
   }
   return film;
 }
 
 // How far a runner may move, turn or change its shape in one frame. What happens at once by intent makes a sound.
 const FAR = 9, // units
-  TURN = 0.25, // radians, which is a somersault
+  TURN = 0.27, // radians: a somersault, or a push on somebody who leans into honey
   STRETCH = 0.08;
 const turnOf = ({ spin = 0, lean = 0 }) => lean - spin;
 

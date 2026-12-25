@@ -27,8 +27,9 @@
     HIGH = 250, // units a second
     FLIP_FRAMES = 27;
   function postureOf({ slide, slowed, grounded, backward, vy }, before) {
-    const flips = backward && (before.spin > 0 || vy > HIGH),
-      skids = grounded ? slide > 0 : backward ? !flips : before.skids,
+    const isTurning = before.spin > 0 && before.spin < TAU, // it finishes that, also after it lands
+      flips = isTurning || (backward && (before.spin > 0 || vy > HIGH)),
+      skids = !flips && (grounded ? slide > 0 : backward || before.skids),
       lean = skids ? (grounded ? -0.42 : -0.62) : slowed ? 0.22 : 0;
     return {
       lean: lerp(before.lean, lean, 0.3),
