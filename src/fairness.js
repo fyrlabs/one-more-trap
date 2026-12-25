@@ -1,7 +1,8 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // Fairness: can a person get through this floor? Keeps impossible spots off the board and broken kitchens out of links.
 (function (Trap) {
-  const { FLOORS, SLOTS, KIND, SOFT, MOVING, newEgg, inSyrup, step, onFloor } = Trap.rules;
+  const { FLOORS, SLOTS, TRAPS, KIND, SOFT, MOVING, newEgg, canHop, step, onFloor } = Trap.rules;
+  const { LOOKS } = Trap.looks;
 
   const SLACK = 5; // frames for which every hop must work in a row (5 frames = 83 ms)
   const FAIR_ODDS = 0.8;
@@ -13,13 +14,16 @@
   const MAX_HOP = 200,
     MAX_WALK = 400;
 
+  // No plan counts on a trap that throws an egg back each time. A player who misses gets another try, and that is a gift.
+  const isThrownBack = egg => egg.throws > 0;
+
   // Presses now, holds for `hold` frames and rides the hop out. Answers the egg at its next landing, 'exit' or 'broken'.
   function hop(from, traps, hold) {
     const egg = { ...from };
     for (let i = 0; i < MAX_HOP; i++) {
       const result = step(egg, traps, { pressed: i === 0, held: i < hold });
       if (result === 'exit') return 'exit';
-      if (result !== 'run') return 'broken';
+      if (result !== 'run' || isThrownBack(egg)) return 'broken';
       if (egg.grounded) return egg;
     }
     return 'broken';
@@ -30,23 +34,30 @@
     const egg = { ...from },
       eggs = [];
     for (let i = 0; i < MAX_WALK; i++) {
-      eggs.push(egg.grounded && !inSyrup(egg, traps) ? { ...egg } : null);
+      eggs.push(canHop(egg, traps) ? { ...egg } : null);
       const result = step(egg, traps, NO_PRESS);
+      if (isThrownBack(egg)) return { eggs, exits: false };
       if (result !== 'run') return { eggs, exits: result === 'exit' };
     }
     return { eggs, exits: false };
   }
 
-  // Two eggs with the same key have the same future, so each is worked out once and kept in `memo`.
-  const keyOf = (egg, distance, timed) => [distance, egg.slide, egg.sneezeIn, egg.fired, timed ? egg.frames : 0].join();
+  // Two eggs with the same key have the same future, so each is worked out once and kept in `memo`. A ride on a train is
+  // told apart less finely, because it can be left at any moment and has so many futures.
+  const keyOf = (egg, distance, timed) => {
+    const time = timed ? egg.frames : 0;
+    return [distance, egg.slide, egg.sneezeIn, egg.fired, egg.riding ? 'r' + (time >> 2) : time].join();
+  };
   const isTimed = traps => traps.some(trap => MOVING.has(trap.kind));
 
   // The outer limit of what can be played at all, and what a link may hold: at every hop, some press works for `slack`
   // frames in a row, all the way to the edge. plan(egg) answers {ok, free, wait, hold}: `free` when no hop is needed,
   // otherwise press after `wait` frames and hold for `hold`.
-  // `late()` may stop the work when time is up. Call again with the same `memo` to carry on from there.
+  // `late()` may stop the work when time is up. Call again with the same `memo` to carry on from there. Every call gets at
+  // least one answer further, however slow the device.
   function planner(traps, slack, memo = new Map(), late) {
-    const timed = isTimed(traps);
+    const timed = isTimed(traps),
+      known = memo.size;
 
     const survives = (egg, hold) => {
       const next = hop(egg, traps, hold);
@@ -54,9 +65,9 @@
     };
 
     function plan(egg) {
-      const key = keyOf(egg, Math.round(egg.distance * 2), timed);
+      const key = keyOf(egg, Math.round(egg.distance / (egg.riding ? 6 : 0.5)), timed);
       if (memo.has(key)) return memo.get(key);
-      if (late?.()) throw late;
+      if (memo.size > known && late?.()) throw late;
       const { eggs, exits } = walk(egg, traps);
       const best = exits ? { ok: true, free: true, wait: 0, hold: 0 } : widestWindow(eggs);
       memo.set(key, best);
@@ -98,6 +109,7 @@
   // bestHop(egg) answers {odds, wait: the frame to aim for, long: a long hop or a tap}. `late` works as in planner.
   function steadyPlayer(traps, memo = new Map(), late, misses = STEADY) {
     const timed = isTimed(traps),
+      known = memo.size,
       furthest = (misses.length - 1) / 2;
 
     function oddsAfter(egg, hold) {
@@ -107,9 +119,9 @@
     }
 
     function bestHop(from) {
-      const key = keyOf(from, Math.round(from.distance), timed);
+      const key = keyOf(from, Math.round(from.distance / (from.riding ? 6 : 1)), timed);
       if (memo.has(key)) return memo.get(key);
-      if (late?.()) throw late;
+      if (memo.size > known && late?.()) throw late;
       const best = { odds: 0, wait: 1e9, long: false };
       const { eggs, exits } = walk(from, traps);
       if (exits) best.odds = 1;
@@ -136,6 +148,7 @@
 
   // Answers are kept, and so is unfinished work: `work(memo)` may throw `late`, and is carried on at the next call.
   // Until then the answer is undefined.
+  const LETTERS = TRAPS.map((_, kind) => String.fromCharCode(97 + kind));
   const answers = new Map();
   function remember(key, late, work) {
     const kept = answers.get(key);
@@ -150,22 +163,12 @@
       if (reason !== late) throw reason;
     }
   }
-  const floorKey = traps =>
+  const floorKey = (body, traps) =>
+    body +
     traps
-      .map(trap => trap.slot + '' + trap.kind)
+      .map(trap => trap.slot + LETTERS[trap.kind])
       .sort()
-      .join();
-
-  const passable = (traps, slack = SLACK, late) =>
-    remember(slack + '|' + floorKey(traps), late, memo => planner(traps, slack, memo, late).plan(newEgg()).ok);
-  const oddsOf = (traps, late) =>
-    remember(floorKey(traps), late, memo => steadyPlayer(traps, memo, late).bestHop(newEgg()).odds);
-  const hurriedOdds = (traps, late) =>
-    remember(
-      'hurried|' + floorKey(traps),
-      late,
-      memo => steadyPlayer(traps, memo, late, HURRIED).bestHop(newEgg()).odds
-    );
+      .join('');
 
   // Two traps close together leave no time to think, so they must also work for a hurried thumb. This keeps forks from
   // standing right behind syrup, where an egg gets loose too late for a calm hop.
@@ -176,41 +179,64 @@
     return pairs;
   }
 
-  // A floor a player may build. A steady player must get through it 8 times in 10, and must be able to do it by hopping
-  // alone: a floor whose dangerous traps only work out because a harmless one throws the egg clear feels impossible. See closePairs for the rest.
-  // Stricter than `passable`, so links made before this rule still open.
-  function fair(traps, late) {
-    const dangerous = traps.filter(trap => !SOFT.has(trap.kind));
-    for (const some of dangerous.length < traps.length ? [dangerous, traps] : [traps]) {
-      const odds = oddsOf(some, late);
-      if (odds === undefined) return undefined;
-      if (odds < FAIR_ODDS) return false;
+  // Some traps move toward the start and some away from it, so each needs some shelf ahead of it.
+  const NEEDS_ROOM_BEFORE = new Set([KIND.pin, KIND.snowball, KIND.rocket]),
+    NEEDS_ROOM_AFTER = new Set([KIND.mouse, KIND.train]);
+  const tooClose = (kind, slot) =>
+    (NEEDS_ROOM_BEFORE.has(kind) && slot < 2) || (NEEDS_ROOM_AFTER.has(kind) && slot > 1);
+
+  // The answers for one body, since a balloon gets over things an egg does not.
+  function fairnessFor(body) {
+    const start = () => newEgg(body);
+    const passable = (traps, slack = SLACK, late) =>
+      remember(slack + '|' + floorKey(body, traps), late, memo => planner(traps, slack, memo, late).plan(start()).ok);
+    const oddsOf = (traps, late) =>
+      remember(floorKey(body, traps), late, memo => steadyPlayer(traps, memo, late).bestHop(start()).odds);
+    const hurriedOdds = (traps, late) =>
+      remember(
+        'hurried|' + floorKey(body, traps),
+        late,
+        memo => steadyPlayer(traps, memo, late, HURRIED).bestHop(start()).odds
+      );
+
+    // A floor a player may build. A steady player must get through it 8 times in 10, and must be able to do it by hopping
+    // alone: a floor whose dangerous traps only work out because a harmless one throws the egg clear feels impossible. See
+    // closePairs for the rest. Stricter than `passable`, so links made before this rule still open.
+    function fair(traps, late) {
+      const dangerous = traps.filter(trap => !SOFT.has(trap.kind));
+      for (const some of dangerous.length < traps.length ? [dangerous, traps] : [traps]) {
+        const odds = oddsOf(some, late);
+        if (odds === undefined) return undefined;
+        if (odds < FAIR_ODDS) return false;
+      }
+      for (const pair of closePairs(traps)) {
+        const odds = hurriedOdds(pair, late);
+        if (odds === undefined) return undefined;
+        if (odds < FAIR_ODDS) return false;
+      }
+      return passable(traps, SLACK, late);
     }
-    for (const pair of closePairs(traps)) {
-      const odds = hurriedOdds(pair, late);
-      if (odds === undefined) return undefined;
-      if (odds < FAIR_ODDS) return false;
+
+    // Can this trap go here? 'open', 'taken', 'cruel' (it would make the floor unfair), or undefined if `late` stopped it.
+    function spot(kitchen, kind, floor, slot, late) {
+      if (kitchen.some(trap => trap.floor === floor && trap.slot === slot)) return 'taken';
+      if (tooClose(kind, slot)) return 'cruel';
+      const isFair = fair([...onFloor(kitchen, floor), { floor, slot, kind }], late);
+      if (isFair === undefined) return undefined;
+      return isFair ? 'open' : 'cruel';
     }
-    return passable(traps, SLACK, late);
+    function spots(kitchen, kind) {
+      const all = [];
+      for (let floor = 0; floor < FLOORS; floor++)
+        for (let slot = 0; slot < SLOTS; slot++) all.push({ floor, slot, state: spot(kitchen, kind, floor, slot) });
+      return all;
+    }
+
+    return { passable, oddsOf, fair, spot, spots };
   }
 
-  // The pin rolls toward the start and the mouse runs from it, so each needs some shelf ahead of it.
-  const tooClose = (kind, slot) => (kind === KIND.pin && slot < 2) || (kind === KIND.mouse && slot > 1);
+  const byBody = {};
+  const fairnessOf = look => (byBody[LOOKS[look].body] ??= fairnessFor(LOOKS[look].body));
 
-  // Can this trap go here? 'open', 'taken', 'cruel' (it would make the floor unfair), or undefined if `late` stopped it.
-  function spot(kitchen, kind, floor, slot, late) {
-    if (kitchen.some(trap => trap.floor === floor && trap.slot === slot)) return 'taken';
-    if (tooClose(kind, slot)) return 'cruel';
-    const isFair = fair([...onFloor(kitchen, floor), { floor, slot, kind }], late);
-    if (isFair === undefined) return undefined;
-    return isFair ? 'open' : 'cruel';
-  }
-  function spots(kitchen, kind) {
-    const all = [];
-    for (let floor = 0; floor < FLOORS; floor++)
-      for (let slot = 0; slot < SLOTS; slot++) all.push({ floor, slot, state: spot(kitchen, kind, floor, slot) });
-    return all;
-  }
-
-  Trap.fairness = { SLACK, planner, steadyPlayer, passable, fair, spot, spots };
+  Trap.fairness = { SLACK, planner, steadyPlayer, of: fairnessOf };
 })((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

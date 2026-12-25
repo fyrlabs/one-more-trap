@@ -1,9 +1,11 @@
 // How a round goes for players of different skill, to see what a change does to the difficulty. Not a test.
-// Usage: node test/sim.js [eggs] [traps in the first kitchen, 0 for the usual one] [rounds]
-const { rules, fairness, kitchens } = require('./load.js');
+// Usage: node test/sim.js [look] [eggs] [traps in the first kitchen, 0 for the usual one] [rounds]
+const { rules, looks, fairness, kitchens } = require('./load.js');
 const { randomFrom } = require('./stage.js');
 
-const [eggsAtStart = 6, readyMade = 0, rounds = 40] = process.argv.slice(2).map(Number);
+const [look = 'kitchen', ...numbers] = process.argv.slice(2),
+  [eggsAtStart = 6, readyMade = 0, rounds = 40] = numbers.map(Number),
+  { body } = looks.LOOKS[look];
 const PLAYERS = [
   // name, how far off a press is in ms, chance of a slip, chance of not knowing what a new floor wants
   ['first-timer', 60, 0.12, 0.6],
@@ -41,10 +43,10 @@ function press(plan, { spread, slip, lost }) {
 // Answers the frames it took, and the trap that broke the egg, if one did.
 function playFloor(traps, player) {
   const planner = plannerFor(traps),
-    egg = rules.newEgg();
+    egg = rules.newEgg(body);
   let frames = 0;
   for (let hops = 0; hops < 40; hops++) {
-    const { at, hold } = press(planner.plan(egg), player);
+    const { at, hold } = press(planner.plan({ ...egg, throws: 0 }), player);
     for (let i = 0; !(i > at + 3 && egg.grounded); i++) {
       const result = rules.step(egg, traps, { pressed: i === at, held: i >= at && i < at + hold });
       frames++;
@@ -56,20 +58,18 @@ function playFloor(traps, player) {
 }
 
 function addTrap(kitchen, builder) {
-  const offered = kitchens.offer(kitchen, random);
-  if (builder === 'coward') offered.sort((a, b) => rules.SOFT.has(b) - rules.SOFT.has(a));
-  for (const kind of offered) {
-    const open = fairness.spots(kitchen, kind).filter(spot => spot.state === 'open');
-    if (!open.length) continue;
-    const { floor, slot } = open[builder === 'early' ? 0 : Math.floor(random() * open.length)];
-    kitchen.push({ floor, slot, kind });
-    return true;
-  }
-  return false;
+  const { offered, spotsFor } = kitchens.offer(kitchen, random, look)();
+  if (!offered.length) return false;
+  const soft = offered.findIndex(kind => rules.SOFT.has(kind)),
+    chosen = builder === 'coward' && soft > 0 ? soft : 0,
+    open = spotsFor[chosen].filter(spot => spot.state === 'open'),
+    { floor, slot } = open[builder === 'early' ? 0 : Math.floor(random() * open.length)];
+  kitchen.push({ floor, slot, kind: offered[chosen] });
+  return true;
 }
 
 function playRound(player, builder) {
-  const kitchen = readyMade ? kitchens.readyMade(readyMade, random) : kitchens.starter(),
+  const kitchen = readyMade ? kitchens.readyMade(readyMade, random, { look }) : kitchens.starter(look),
     timesMet = {},
     killers = {};
   let eggs = eggsAtStart,

@@ -35,7 +35,7 @@
         note: 'The trap you added',
         buttons: [
           ['Send it back', game.send],
-          ['Keep going', game.offerTraps]
+          ['Keep going', game.goOn]
         ]
       };
     }
@@ -100,7 +100,7 @@
 
     function drawTrapRow({ trap, note }, y) {
       box(24, y, 342, 76, 13, game.theme().colors.card);
-      game.drawLoop(trap.kind, 31, y + 7, 128, 62, state.calm ? -1 : Math.floor(modeAge() * 60));
+      game.drawLoop(trap.kind, 31, y + 7, 128, 62, Math.floor(modeAge() * 60));
       text(game.wordsFor(trap.kind).name, 260, y + 27, 17);
       paragraph(note, 260, y + 51, 190, 14.5);
     }

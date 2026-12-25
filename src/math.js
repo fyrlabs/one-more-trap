@@ -13,5 +13,11 @@
     return 1 + (overshoot + 1) * left * left * left + overshoot * left * left;
   };
 
-  Trap.math = { TAU, clamp, lerp, easeOut, easeOutBack };
+  // For drawings that react. swing: from 0 up to 1 and back to 0 in `seconds`. wobble: a shake that dies away.
+  // closeness: 1 when the gap is 0, down to 0 at `reach` on either side.
+  const swing = (since, seconds) => (since < seconds ? Math.sin(clamp(since / seconds, 0, 1) * Math.PI) : 0);
+  const wobble = (since, seconds = 0.5) => (since < seconds ? Math.sin(since * 45) * (1 - since / seconds) : 0);
+  const closeness = (gap, reach) => Math.max(0, 1 - Math.abs(gap) / reach);
+
+  Trap.math = { TAU, clamp, lerp, easeOut, easeOutBack, swing, wobble, closeness };
 })((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

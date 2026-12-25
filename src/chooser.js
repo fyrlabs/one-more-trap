@@ -1,7 +1,8 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // The "Pick a trap" panel, and the little loops in it that show what each trap does.
 (function (Trap) {
-  const { TRAPS, CEILING, newEgg, step, slotAt, pinAt, mouseAt } = Trap.rules;
+  const { TRAPS, CEILING, newEgg, step, slotAt, trapAt } = Trap.rules;
+  const { LOOKS } = Trap.looks;
   const { EGGS } = Trap.config;
   const { WIDTH } = Trap.layout;
   const { TAU, clamp, lerp, easeOut } = Trap.math;
@@ -10,55 +11,69 @@
   const SLOT = 2, // the trap stands in the middle of the floor
     MIDDLE = slotAt(SLOT),
     SHELF_EDGE = 5,
-    STILL_FRAME = 12, // shown when nothing should move
+    LONGEST = 260, // frames
     TOO_SOON = 0.3; // seconds in which a tap was still meant for the egg
 
   // The egg in a loop knows nothing and runs straight on. from: where it starts. hopAt and hold: some traps need a hop to
-  // show what they do. shift: moves the picture to keep everything in view.
+  // show what they do. throws: how often it lets itself be thrown back before that hop. shift: moves the picture to keep
+  // everything in view.
   const LOOPS = {
     cleaver: { hopAt: -45, hold: 30 },
     grater: { hopAt: -30, hold: 5 },
     mouse: { from: -46, shift: -14 },
-    spatula: { shift: 16 }
+    spatula: { shift: 16 },
+    thrower: { shift: 16, throws: 2, hopAt: -34, hold: 5 },
+    icicle: { from: -96 },
+    storm: { from: -96, hopAt: -52, hold: 6 },
+    train: { from: -54, shift: -22, hopAt: -38, hold: 9 },
+    helium: { shift: -20 },
+    rocket: { from: -92, hopAt: -80, hold: 9 },
+    blower: { from: -92, shift: 12, throws: 2, hopAt: -52, hold: 9 }
   };
-  const loopOf = kind => ({ from: -84, hopAt: Infinity, hold: 0, shift: 0, ...LOOPS[TRAPS[kind]] });
+  const loopOf = kind => ({ from: -84, hopAt: Infinity, hold: 0, shift: 0, throws: 0, ...LOOPS[TRAPS[kind]] });
 
   // Plays the real rules on a floor with only this trap. Answers {frames, breaks}.
-  function record(kind) {
-    const { from, hopAt, hold } = loopOf(kind),
+  function record(kind, body) {
+    const { from, hopAt, hold, throws } = loopOf(kind),
       traps = [{ floor: 0, slot: SLOT, kind }],
-      egg = { ...newEgg(), distance: MIDDLE + from },
+      egg = { ...newEgg(body), distance: MIDDLE + from },
       frames = [];
     let sinceHop = -1,
       firedAt = null;
-    while (frames.length < 240 && egg.distance < MIDDLE + 96) {
-      const events = [];
-      if (sinceHop < 0 && egg.distance - MIDDLE >= hopAt) sinceHop = 0;
+    while (frames.length < LONGEST && egg.distance < MIDDLE + 96) {
+      const events = [],
+        gap = egg.distance - trapAt(kind, MIDDLE, egg.frames);
+      if (sinceHop < 0 && gap >= hopAt && egg.throws >= throws && egg.grounded && !egg.pushLeft) sinceHop = 0;
       const input = { pressed: sinceHop === 0, held: sinceHop >= 0 && sinceHop < hold },
         result = step(egg, traps, input, events);
       if (sinceHop >= 0) sinceHop++;
       if (events.some(event => event.index === 0)) firedAt = frames.length;
-      frames.push({ ...egg, x: egg.distance - MIDDLE, firedAt });
+      frames.push({ ...egg, x: egg.distance - MIDDLE, trapX: trapAt(kind, MIDDLE, egg.frames) - MIDDLE, firedAt });
       if (result !== 'run') return { frames, breaks: true };
     }
     return { frames, breaks: false };
   }
-  const recordings = [];
-  const recordingOf = kind => (recordings[kind] ??= record(kind));
+  const CALM_NOTE = 'Less motion is on. Change it in settings.';
+
+  const recordings = {};
+  const recordingOf = (kind, body) => (recordings[body + kind] ??= record(kind, body));
 
   Trap.parts.chooser = game => {
     const { view, state, modeAge, brush } = game;
-    const { ctx, line, roundRect, box, at, text, title, paragraph } = brush;
+    const { ctx, line, roundRect, box, at, text, thinText, title, paragraph } = brush;
 
-    // One trap at work on a small piece of shelf. `count`: frames since the panel opened, or -1 for a still picture.
+    // One trap at work on a small piece of shelf. `count`: frames since the panel opened. These play with less motion too:
+    // they are small, and they are how a player learns what a trap does.
     function drawLoop(kind, x, y, width, height, count) {
-      const { frames, breaks } = recordingOf(kind),
+      const { frames, breaks } = recordingOf(kind, LOOKS[game.lookName()].body),
         pause = breaks ? 48 : 14,
-        index = count < 0 ? STILL_FRAME : count % (frames.length + pause),
+        index = count % (frames.length + pause),
         isOver = index >= frames.length,
         frame = frames[Math.min(index, frames.length - 1)],
-        sinceFired = frame.firedAt === null ? 9 : (index - frame.firedAt) / 60,
-        isDark = TRAPS[kind] === 'lights' && frame.firedAt !== null && !isOver,
+        hasFired = frame.firedAt !== null,
+        sinceFired = hasFired ? (index - frame.firedAt) / 60 : 9,
+        sinceHit = isOver && breaks ? (index - frames.length) / 60 : 9,
+        isDark = TRAPS[kind] === 'lights' && hasFired && !isOver,
         scale = (height - SHELF_EDGE) / CEILING;
       ctx.save();
       roundRect(x, y, width, height, 9);
@@ -69,8 +84,17 @@
       ctx.fillRect(x, y + height - SHELF_EDGE, width, SHELF_EDGE);
       ctx.translate(x + width / 2 + loopOf(kind).shift * scale, y + height - SHELF_EDGE);
       ctx.scale(scale, scale);
-      at(movedBy(kind, frame.frames), 0, () =>
-        game.drawTrapAt(kind, { now: state.time, sinceFired, frames: count < 0 ? 0 : frame.frames, off: isDark })
+      at(frame.trapX, 0, () =>
+        game.drawTrapAt(kind, {
+          now: state.time,
+          sinceFired,
+          hasFired,
+          sinceHit,
+          frames: frame.frames,
+          gap: frame.x - frame.trapX,
+          height: frame.height,
+          off: isDark
+        })
       );
       if (isDark)
         game.drawDarkness(-200, -120, 400, 121, frame.x, -frame.height - 14, lerp(200, 30, easeOut(sinceFired / 0.25)));
@@ -82,14 +106,9 @@
           size: 10,
           seed: kind,
           which: kind % EGGS,
-          since: state.time - (index - frames.length) / 60
+          since: state.time - sinceHit
         });
       ctx.restore();
-    }
-
-    function movedBy(kind, frames) {
-      if (TRAPS[kind] === 'pin') return pinAt(0, frames);
-      return TRAPS[kind] === 'mouse' ? mouseAt(0, frames) : 0;
     }
 
     function drawLoopEgg(kind, frame, index, sinceFired) {
@@ -106,31 +125,26 @@
     }
 
     function drawChooser() {
-      const HEIGHT = 398,
-        y = view.height - HEIGHT - 10;
-      box(10, y, 370, HEIGHT, 20, CREAM);
+      const ROW = 113,
+        height = 59 + state.offered.length * ROW + (state.calm ? 20 : 0),
+        y = view.height - height - 10;
+      box(10, y, 370, height, 20, CREAM);
       title('Pick a trap', WIDTH / 2, y + 27, 22);
-      state.offered.forEach((kind, i) => drawOffer(kind, i, y + 50 + i * 113));
+      state.offered.forEach((kind, i) => drawOffer(kind, i, y + 50 + i * ROW));
+      if (state.calm) thinText(CALM_NOTE, WIDTH / 2, y + height - 16, 14.5);
     }
 
     function drawOffer(kind, i, y) {
       const { name, does } = game.wordsFor(kind),
-        fitsNowhere = game.fitsNowhere(i),
-        isStill = fitsNowhere || state.calm;
+        isNew = !game.knows('used', kind); // words only for a trap that this player hasn't placed yet
       box(20, y, 350, 105, 14, game.theme().colors.card);
       if (state.aim === i) line(INK, 3);
-      ctx.globalAlpha = fitsNowhere ? 0.4 : 1;
-      drawLoop(kind, 28, y + 8, 172, 89, isStill ? -1 : Math.floor(modeAge() * 60));
-      ctx.globalAlpha = 1;
-      // Words only for a trap this player hasn't placed yet, or when the pictures stand still.
-      const isNew = !game.knows('used', kind);
-      let words = isNew || state.calm ? does : '';
-      if (fitsNowhere) words = 'No fair spot left';
-      text(name, 285, y + (words ? 32 : 53), 18);
-      if (words) paragraph(words, 285, y + 56, 146, 14.5);
+      drawLoop(kind, 28, y + 8, 172, 89, Math.floor(modeAge() * 60));
+      text(name, 285, y + (isNew ? 32 : 53), 18);
+      if (isNew) paragraph(does, 285, y + 56, 146, 14.5);
       game.addHotspot(20, y, 350, 105, () => modeAge() > TOO_SOON && game.choose(i));
     }
 
-    Object.assign(game, { drawChooser, drawLoop });
+    Object.assign(game, { CALM_NOTE, drawChooser, drawLoop });
   };
 })((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

@@ -2,6 +2,7 @@
 // The flow of a game: starting, today's kitchen, finishing, and what is saved.
 (function (Trap) {
   const { config, kitchens } = Trap;
+  const { byLetter } = Trap.looks;
   const { EGGS } = config;
   const { clamp } = Trap.math;
 
@@ -13,24 +14,28 @@
     const now = () => (env.date ? env.date() : new Date());
     const today = () => kitchens.dayNumber(now());
 
-    // Players can switch a holiday look off.
-    function chooseLook() {
-      state.season = config.lookOn(now());
-      state.look = env.store.get('holiday') === '0' ? '' : state.season;
+    // A game of the player's own has the look of the day, unless they switched holiday looks off. Today's kitchen has it
+    // for everyone, and a friend's comes with the look it was made in.
+    const wantsHoliday = () => env.store.get('holiday') !== '0';
+    const lookNow = () => (wantsHoliday() ? config.lookOn(now()) : '');
+    function toggleHoliday() {
+      env.store.set('holiday', wantsHoliday() ? '0' : '1');
+      if (state.kind === 'free' && state.mode === 'ready') newGame(); // otherwise from the next game on
     }
 
     // People who know the game skip the slow part.
-    function firstKitchen() {
-      if (state.best >= 14) return kitchens.readyMade(8, game.random);
-      if (state.best >= 9) return kitchens.readyMade(6, game.random);
-      return kitchens.starter();
+    function firstKitchen(look) {
+      if (state.best >= 14) return kitchens.readyMade(8, game.random, { look });
+      if (state.best >= 9) return kitchens.readyMade(6, game.random, { look });
+      return kitchens.starter(look);
     }
 
-    // Leave `sent` out for a new kitchen. `challenge` is what came with a friend's: {beat, passes}.
-    function newGame(sent, challenge) {
-      chooseLook();
+    // Leave `sent` out for a new kitchen. {look} comes with it, and so does {challenge} with a friend's: {beat, passes}.
+    function newGame(sent, { look = lookNow(), challenge } = {}) {
       Object.assign(state, {
-        kitchen: sent || firstKitchen(),
+        season: config.lookOn(now()),
+        look: look === 'kitchen' ? '' : look,
+        kitchen: sent || firstKitchen(look || 'kitchen'),
         kind: sent ? 'friend' : 'free',
         sentTraps: sent ? sent.length : 0,
         challenge: challenge || null,
@@ -62,13 +67,15 @@
       if (isDailyDone()) return say(PLAYED_TODAY);
       const day = today(),
         saved = savedDaily(),
-        started = saved.day === day && kitchens.decode(saved.code);
-      newGame(kitchens.daily(day));
+        isStarted = saved.day === day,
+        look = (isStarted ? saved.look : config.lookOn(kitchens.dateOf(day))) || 'kitchen',
+        started = isStarted && kitchens.decode(saved.code, look);
+      newGame(started || kitchens.daily(day, look), { look });
       Object.assign(state, { kind: 'daily', sentTraps: 0, day });
       if (started) {
-        Object.assign(state, { kitchen: started, eggs: saved.eggs, beaten: saved.top, log: saved.log });
+        Object.assign(state, { eggs: saved.eggs, beaten: saved.top, log: saved.log });
         if (state.eggs < 1) return finish();
-        if (saved.build) return game.offerTraps();
+        if (saved.build) return game.goOn();
       }
       saveDaily();
     }
@@ -78,6 +85,7 @@
       if (state.kind !== 'daily') return;
       env.store.put('daily', {
         day: state.day,
+        look: state.look,
         code: kitchens.encode(state.kitchen),
         eggs: state.eggs,
         top: state.beaten,
@@ -124,28 +132,32 @@
         return;
       }
       const isFriends = state.kind === 'friend',
-        { kitchen, sentTraps, challenge } = state;
+        { kitchen, sentTraps, challenge } = state,
+        look = game.lookName();
       game.openPanel('');
-      if (isFriends) newGame(kitchen.slice(0, sentTraps), challenge);
+      if (isFriends) newGame(kitchen.slice(0, sentTraps), { look, challenge });
       else newGame();
     }
 
-    // Links: '#today', or '#h-' and a kitchen, whether its sender beat it (b or x), and how often it was passed on.
+    // Links: '#today', or the letter of a look, a kitchen, whether its sender beat it (b or x), and how often it was passed
+    // on, such as '#c-caiamb-b2'.
     function openLink(hash) {
       if (hash === '#today') {
         if (!isDailyDone()) return startDaily();
         newGame();
         return say(PLAYED_TODAY);
       }
-      const [link, code, result, passes] = /^#h-([a-z]+)(?:-([bx])(\d{1,2}))?$/.exec(hash || '') || [],
-        kitchen = link && kitchens.decode(code);
-      if (kitchen) newGame(kitchen, result ? { beat: result === 'b', passes: +passes } : null);
+      const [link, letter, code, result, passes] = /^#([a-z])-([a-z]+)(?:-([bx])(\d{1,2}))?$/.exec(hash || '') || [],
+        look = link && byLetter(letter),
+        kitchen = look && kitchens.decode(code, look);
+      if (kitchen) newGame(kitchen, { look, challenge: result && { beat: result === 'b', passes: +passes } });
       else newGame();
       if (link && !kitchen) say(`That link is broken. Here is a new ${game.theme().words.place}`);
     }
 
     // The round in play, for a page that reloads. Today's kitchen has its own save.
     const snapshot = () => ({
+      look: game.lookName(),
       code: kitchens.encode(state.kitchen),
       kind: state.kind,
       eggs: state.eggs,
@@ -157,9 +169,9 @@
       log: state.log
     });
     function restore(saved) {
-      const kitchen = saved && kitchens.decode(saved.code);
+      const kitchen = saved && kitchens.decode(saved.code, saved.look);
       if (!kitchen || saved.kind === 'daily') return;
-      newGame(kitchen, saved.from);
+      newGame(kitchen, { look: saved.look, challenge: saved.from });
       Object.assign(state, {
         kind: saved.kind === 'friend' ? 'friend' : 'free',
         eggs: clamp(Math.floor(saved.eggs) || 1, 1, EGGS),
@@ -172,7 +184,9 @@
     }
 
     Object.assign(game, {
-      chooseLook,
+      wantsHoliday,
+      lookNow,
+      toggleHoliday,
       newGame,
       startDaily,
       savedDaily,

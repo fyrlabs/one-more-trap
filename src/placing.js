@@ -1,26 +1,54 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
-// Adding a trap: three are offered, the player picks one, then a spot for it. Once placed, it stays.
+// Adding a trap: up to three are offered, the player picks one, then a spot for it. Once placed, it stays.
 (function (Trap) {
   const { FLOORS, SLOTS } = Trap.rules;
-  const { fairness, kitchens } = Trap;
+  const { kitchens } = Trap;
 
-  const PLACES = FLOORS * SLOTS,
-    THINKING_TIME = 6; // milliseconds in one frame
+  const PLACES = FLOORS * SLOTS;
+  // Milliseconds in one frame for working out the next offer, while an egg is running and at other times.
+  const WHILE_RUNNING = 2,
+    WHILE_WAITING = 6;
+  const LONG_AGO = 9; // seconds
 
   Trap.parts.placing = game => {
     const { env, state, setMode } = game;
 
+    // The next offer is worked out ahead, a little in every frame, so that it is there after the win and the page never
+    // stalls. `nextOffer` is {code: the kitchen it is for, work, answer}.
+    let nextOffer = null,
+      hasToldCalm = false; // once is enough
+    const isFull = () => state.kitchen.length >= PLACES;
+
+    function lookAhead() {
+      const { kitchen, kind, day } = state,
+        code = game.lookName() + kitchens.encode(kitchen);
+      if (isFull()) return;
+      if (nextOffer?.code !== code) {
+        const random = kind === 'daily' ? kitchens.seeded(day * 64 + kitchen.length) : game.random;
+        nextOffer = { code, work: kitchens.offer(kitchen, random, game.lookName()), answer: null };
+      }
+      if (nextOffer.answer) return;
+      const start = env.now ? env.now() : 0,
+        time = state.mode === 'run' ? WHILE_RUNNING : WHILE_WAITING,
+        late = () => !!env.now && env.now() - start > time;
+      nextOffer.answer = nextOffer.work(late) || null;
+    }
+    const isOfferReady = () => isFull() || !!nextOffer?.answer;
+
+    // On to the next offer without another win.
+    function goOn() {
+      setMode('won');
+      state.modeSince -= LONG_AGO;
+    }
+
     function offerTraps() {
-      const { kitchen, kind, day } = state;
-      if (kind === 'friend' && !state.askedToSendBack && kitchen.length > state.sentTraps) {
+      if (state.kind === 'friend' && !state.askedToSendBack && state.kitchen.length > state.sentTraps) {
         state.askedToSendBack = true;
         env.say('You beat your own trap. Send it back, or keep going.');
         return setMode('back');
       }
-      if (kitchen.length >= PLACES) return game.finish(true);
-      const random = kind === 'daily' ? kitchens.seeded(day * 64 + kitchen.length) : game.random;
-      state.offered = kitchens.offer(kitchen, random);
-      state.spotsFor = state.offered.map(() => []);
+      if (isFull() || !nextOffer.answer.offered.length) return game.finish(true);
+      Object.assign(state, nextOffer.answer);
       showOffer();
     }
 
@@ -32,47 +60,14 @@
         const { name, does } = game.wordsFor(kind);
         return `${i + 1}: ${name}. ${does}.`;
       });
-      env.say('Pick a trap. ' + list.join(' '));
+      const note = state.calm && !hasToldCalm ? ' ' + game.CALM_NOTE : '';
+      hasToldCalm = state.calm;
+      env.say('Pick a trap. ' + list.join(' ') + note);
     }
-
-    const isWorkedOut = i => state.spotsFor[i].length === PLACES;
-    const fitsNowhere = i => isWorkedOut(i) && !state.spotsFor[i].some(spot => spot.state === 'open');
-
-    // Works out where each trap may go, a few milliseconds at a time so the page never stalls, the chosen trap first.
-    // Answers true when all of it is done.
-    function findSpots() {
-      const start = env.now ? env.now() : 0,
-        late = () => !!env.now && env.now() - start > THINKING_TIME,
-        order = state.offered.map((_, i) => i).sort((a, b) => (b === state.chosen) - (a === state.chosen));
-      for (const i of order)
-        while (!isWorkedOut(i)) {
-          const place = state.spotsFor[i].length,
-            floor = Math.floor(place / SLOTS),
-            slot = place % SLOTS,
-            answer = fairness.spot(state.kitchen, state.offered[i], floor, slot, late);
-          if (!answer) return false;
-          state.spotsFor[i].push({ floor, slot, state: answer });
-          if (late()) return false;
-        }
-      return true;
-    }
-
-    function lookForSpots() {
-      if (!findSpots()) return;
-      if (state.offered.every((_, i) => fitsNowhere(i))) return game.finish(true);
-      if (state.mode === 'build' && fitsNowhere(state.chosen)) {
-        const kind = state.offered[state.chosen];
-        showOffer();
-        sayNoSpot(kind);
-      }
-    }
-
-    const sayNoSpot = kind => game.say(`No fair spot left for ${game.wordsFor(kind).name.toLowerCase()}`);
 
     function choose(i) {
       const kind = state.offered[i];
       if (kind === undefined || i === state.chosen) return;
-      if (fitsNowhere(i)) return sayNoSpot(kind);
       Object.assign(state, { chosen: i, spots: state.spotsFor[i], aim: -1 });
       game.sounds.pick();
       setMode('build');
@@ -91,6 +86,6 @@
       setMode('placed');
     }
 
-    Object.assign(game, { offerTraps, showOffer, fitsNowhere, lookForSpots, choose, place });
+    Object.assign(game, { lookAhead, isOfferReady, goOn, offerTraps, showOffer, choose, place });
   };
 })((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

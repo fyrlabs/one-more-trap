@@ -1,7 +1,7 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // Draws the board: the kitchen's shelves, the traps and the eggs in motion.
 (function (Trap) {
-  const { FLOORS, SHELF, EDGE, START, CEILING, TRAPS, KIND, slotAt, pinAt, mouseAt } = Trap.rules;
+  const { FLOORS, SHELF, EDGE, START, CEILING, TRAPS, MOVING, slotAt, trapAt } = Trap.rules;
   const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
   const { BOARD_LEFT, FLOOR_HEIGHT } = Trap.layout;
   const { TAU, clamp, lerp, easeOut } = Trap.math;
@@ -96,16 +96,12 @@
 
     function drawTrap(trap) {
       const eggIsHere = trap.floor === state.floor && !state.fallLeft && ['run', 'dead', 'last'].includes(state.mode);
-      let x = view.slotX(trap),
+      const frames = eggIsHere ? state.egg.frames : 0,
+        along = trapAt(trap.kind, slotAt(trap.slot), frames);
+      if (MOVING.has(trap.kind) && (along < 12 || along > SHELF - 16)) return; // it has left the floor
+      let x = view.alongX(trap.floor, along),
         y = view.shelfY(trap.floor),
-        scale = 1,
-        frames = 0;
-      if (eggIsHere && (trap.kind === KIND.pin || trap.kind === KIND.mouse)) {
-        frames = state.egg.frames;
-        const at = (trap.kind === KIND.pin ? pinAt : mouseAt)(slotAt(trap.slot), frames);
-        if (at < 12 || at > SHELF - 16) return; // it has left the floor
-        x = view.alongX(trap.floor, at);
-      }
+        scale = 1;
       if (trap === state.placed && state.mode === 'placed') {
         const landing = clamp(modeAge() / 0.16, 0, 1),
           bounce = clamp((modeAge() - 0.16) / 0.2, 0, 1);
@@ -117,7 +113,11 @@
         drawTrapAt(trap.kind, {
           now: state.time + trap.slot, // so that two of a kind don't move together
           sinceFired: state.time - (state.firedAt[game.placeOf(trap)] ?? -9),
+          hasFired: game.placeOf(trap) in state.firedAt,
+          sinceHit: trap === state.killer && ['dead', 'last'].includes(state.mode) ? state.time - state.brokenSince : 9,
           frames,
+          gap: eggIsHere ? state.egg.distance - along : -999,
+          height: eggIsHere ? state.egg.height : 0,
           facing: view.facing(trap.floor),
           off: trap.floor === state.darkFloor
         });
@@ -127,7 +127,8 @@
 
     // Draws a trap on (0, 0). See the theme's traps.js for what `pose` can hold.
     function drawTrapAt(kind, pose) {
-      game.theme().traps[TRAPS[kind]]({ now: 0, sinceFired: 9, frames: 0, facing: 1, off: false, ...pose });
+      const atRest = { sinceFired: 9, hasFired: false, sinceHit: 9, frames: 0, gap: -999, height: 0 };
+      game.theme().traps[TRAPS[kind]]({ now: 0, facing: 1, off: false, ...atRest, ...pose });
     }
 
     // Around the trap a friend added.
@@ -208,7 +209,7 @@
       ctx.globalAlpha = 0.22;
       oval(view.alongX(floor, distance), shelf + 0.5, 9 - height * 0.06, 2, '#04302d');
       ctx.globalAlpha = 1;
-      if (egg.slide > 0 && !state.calm)
+      if (egg.slide > 0)
         for (let i = 1; i < 4; i++)
           box(
             view.alongX(floor, distance - 10 - i * 8) - 4,

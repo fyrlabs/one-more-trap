@@ -75,7 +75,7 @@ function autoplay({ game, state }, slips = 0) {
     if (plan?.pressed && !state.egg.grounded) plan.flying = true;
     if (!plan || (plan.flying && state.egg.grounded)) {
       const traps = rules.onFloor(state.kitchen, state.floor);
-      plan = { ...fairness.planner(traps, fairness.SLACK).plan({ ...state.egg }), waited: 0 };
+      plan = { ...fairness.planner(traps, fairness.SLACK).plan({ ...state.egg, throws: 0 }), waited: 0 };
       if (random() < slips) plan.wait += 14;
     }
     if (plan.pressed || plan.free || plan.waited++ !== plan.wait) return;

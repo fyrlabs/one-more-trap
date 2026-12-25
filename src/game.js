@@ -113,7 +113,8 @@
       brush,
       view: Trap.makeView(),
       random: env.random || Math.random,
-      theme: () => themes[state.look] || themes.kitchen,
+      lookName: () => state.look || 'kitchen',
+      theme: () => themes[game.lookName()],
       setMode(mode) {
         state.mode = mode;
         state.modeSince = state.time;

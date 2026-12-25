@@ -24,14 +24,8 @@
     }
 
     function drawPlacing(y) {
-      const canPlace = state.spots.some(spot => spot.state === 'open');
       title(game.wordsFor(state.offered[state.chosen]).name, MIDDLE, y + 14, 24);
-      thinText(
-        canPlace ? `${game.tapOrClick()} a spot. Once placed, it stays` : 'Looking for fair spots',
-        MIDDLE,
-        y + 41,
-        15
-      );
+      thinText(`${game.tapOrClick()} a spot. Once placed, it stays`, MIDDLE, y + 41, 15);
       button('Pick another trap', 95, y + 62, 200, 46, game.showOffer);
     }
 

@@ -3,6 +3,7 @@
 (function (Trap) {
   const { TICK, FLOORS, newEgg, step, slotAt, onFloor } = Trap.rules;
   const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
+  const { LOOKS } = Trap.looks;
   const { BOARD_LEFT } = Trap.layout;
   const { lerp } = Trap.math;
 
@@ -16,16 +17,23 @@
     EARLY_PRESS = 7, // a press longer than this before landing is ignored
     BITS_GRAVITY = 1050,
     PUFF = 'rgba(255,243,220,.55)';
+  // What throws a runner up, so that it stretches.
+  const LAUNCHES = new Set(['hop', 'sneeze', 'toast', 'flip', 'dance', 'float']);
+  // Modes in which the next offer is worked out.
+  const LOOK_AHEAD = new Set(['run', 'dead', 'won', 'back']);
   // How an egg is squashed or stretched when something happens to it. It springs back by itself.
   const SQUASH = { drop: -0.32, thud: -0.28, launch: 0.26, stiffness: 420, damping: 22 };
 
   Trap.parts.run = game => {
     const { env, random, view, state, setMode, modeAge } = game;
 
+    // What it is made of depends on the look.
+    const newRunner = () => newEgg(LOOKS[game.lookName()].body);
+
     function launch() {
       for (const trap of state.kitchen) game.learn('met', trap.kind);
       Object.assign(state, {
-        egg: newEgg(),
+        egg: newRunner(),
         eggBefore: null,
         floor: -1,
         fallLeft: FALL_FRAMES,
@@ -52,6 +60,7 @@
         return;
       }
       const waited = modeAge();
+      if (LOOK_AHEAD.has(state.mode)) game.lookAhead();
       switch (state.mode) {
         case 'run':
           return state.fallLeft > 0 ? fall() : run();
@@ -61,12 +70,9 @@
           return waited > AFTER_LAST_EGG && game.finish();
         case 'won':
           if (state.partyDue && waited > HOME_JUMP) throwParty();
-          return waited > AFTER_WIN && game.offerTraps();
+          return waited > AFTER_WIN && game.isOfferReady() && game.offerTraps();
         case 'placed':
           return waited > AFTER_PLACING && launch();
-        case 'pick':
-        case 'build':
-          return game.lookForSpots();
       }
     }
 
@@ -98,7 +104,7 @@
       if (state.pressed && state.fallLeft > EARLY_PRESS) state.pressed = false;
       if (--state.fallLeft > 0) return;
       state.floor++;
-      Object.assign(state.egg, newEgg());
+      Object.assign(state.egg, newRunner());
       state.squash = SQUASH.drop;
       game.sounds.thud();
       puff();
@@ -131,9 +137,9 @@
         state.spinFrames = 0;
         state.squash = SQUASH.thud;
         puff();
-      } else if (type !== 'pepper' && type !== 'slip') state.squash = SQUASH.launch;
+      } else if (LAUNCHES.has(type)) state.squash = SQUASH.launch;
       if (type === 'flip') state.spinFrames = 1;
-      if (type === 'flip' || type === 'toast') state.firedAt[game.placeOf(trap)] = state.time;
+      if (trap) state.firedAt[game.placeOf(trap)] = state.time;
     }
 
     const eggX = () => view.alongX(state.floor, state.egg.distance);

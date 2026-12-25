@@ -9,6 +9,12 @@ const { createCanvas } = require('./stage.js');
 
 const SITE = 'https://example.com/play/egg/'; // a subfolder, as on GitHub Pages
 const FRAME = 1000 / 120; // a fast screen
+// Always the same day, one without a holiday look.
+class Today extends Date {
+  constructor(...values) {
+    super(...(values.length ? values : [2027, 5, 1]));
+  }
+}
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 // phone: a touch screen. share: what the device's own share sheet answers, if it has one. siteAddress: og:url.
@@ -43,7 +49,7 @@ function openPage(options) {
     focus() {}
   });
   const window = {
-    Date,
+    Date: Today,
     JSON,
     Math,
     Promise,
@@ -197,7 +203,7 @@ test('every file the page asks for is there', () => {
 test('a phone shares through its own sheet, with the words and the link apart', async () => {
   const page = await loseAndSend({ phone: true, share: () => Promise.resolve() });
   assert.match(page.sent.shared.text, /all six/);
-  assert.strictEqual(page.sent.shared.url, SITE + '#h-caiambra-x1');
+  assert.strictEqual(page.sent.shared.url, SITE + '#k-caiambra-x1');
   assert(page.byId('share').hidden);
 
   page.run(0.5);
@@ -239,7 +245,7 @@ test('where the sheet is not allowed, a panel opens instead', async () => {
     share: () => Promise.reject({ name: 'NotAllowedError' }),
     siteAddress: 'https://game.test/x/'
   });
-  const link = 'https://game.test/x/#h-caiambra-x1',
+  const link = 'https://game.test/x/#k-caiambra-x1',
     words = page.byId('words').value,
     linkTo = id => new URL(page.byId(id).href).searchParams;
   assert(!page.byId('share').hidden);

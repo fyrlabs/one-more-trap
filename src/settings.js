@@ -22,7 +22,7 @@
         { type: 'slider', name: 'Volume' },
         env.buzz && { type: 'switch', name: 'Vibration', isOn: state.vibration, press: toggleVibration },
         { type: 'switch', name: 'Less motion', isOn: state.calm, press: toggleCalm },
-        state.season && { type: 'switch', name: 'Holiday look', isOn: !!state.look, press: toggleHoliday },
+        state.season && { type: 'switch', name: holidayLabel(), isOn: game.wantsHoliday(), press: game.toggleHoliday },
         // Today's kitchen can't be started over: it is one carton a day.
         state.kind !== 'daily' && { type: 'action', name: restartLabel(), press: game.restart },
         { type: 'panel', name: 'How to play', press: () => openFromHere('help') },
@@ -37,6 +37,8 @@
     const openFromHere = name => game.openPanel(name, { from: 'settings', selected: state.selected });
     const restartLabel = () => (state.sureToRestart ? `${game.tapOrClick()} again to start over` : 'Restart');
 
+    const holidayLabel = () => (state.look === game.lookNow() ? 'Holiday look' : 'Holiday look, next game');
+
     function toggleVibration() {
       state.vibration = !state.vibration;
       saveSwitch('buzz', state.vibration);
@@ -45,10 +47,6 @@
     function toggleCalm() {
       state.calm = !state.calm;
       saveSwitch('calm', state.calm);
-    }
-    function toggleHoliday() {
-      saveSwitch('holiday', !state.look);
-      game.chooseLook();
     }
 
     function pressRow(i) {

@@ -136,7 +136,7 @@
 
     function resultKey(key) {
       if (!game.isSettled()) return HOP_KEYS.includes(key); // still meant for the egg
-      if (isConfirm(key)) return did(state.mode === 'back' ? game.offerTraps : game.playAgain);
+      if (isConfirm(key)) return did(state.mode === 'back' ? game.goOn : game.playAgain);
       if (key === 'c') return did(game.send);
       if (state.mode === 'over' && key === 'd') return did(game.startDaily);
       return HOP_KEYS.includes(key);

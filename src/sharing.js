@@ -2,34 +2,20 @@
 // Sharing: the words and the link a player sends. The share sheet itself is in page.js.
 (function (Trap) {
   const { FLOORS, SLOTS, TRAPS } = Trap.rules;
+  const { LOOKS } = Trap.looks;
   const { encode, dateOf } = Trap.kitchens;
 
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  // A friend may see another theme, so a message names nothing that only one theme has.
-  const EMOJI = {
-    forks: '🍴',
-    burner: '🔥',
-    cleaver: '🔪',
-    toaster: '🍞',
-    pin: '🥖',
-    butter: '🧈',
-    syrup: '🍯',
-    pepper: '🌶️',
-    grater: '🧀',
-    mouse: '🐭',
-    spatula: '🥞',
-    lights: '💡'
-  };
   const BROKEN = '💥',
     HOME = '⭐';
 
-  // The kitchen in emoji, a line for each floor, drawn the way it looks: eggs run to the left on every other one.
-  function picture(kitchen) {
+  // The kitchen in the theme's emoji, a line for each floor, drawn the way it looks: eggs run to the left on every other one.
+  function picture(kitchen, emoji) {
     const lines = [];
     for (let floor = 0; floor < FLOORS; floor++) {
       const line = Array(SLOTS).fill('▫️');
-      for (const trap of kitchen) if (trap.floor === floor) line[trap.slot] = EMOJI[TRAPS[trap.kind]];
+      for (const trap of kitchen) if (trap.floor === floor) line[trap.slot] = emoji[TRAPS[trap.kind]];
       lines.push((floor % 2 ? line.reverse() : line).join(''));
     }
     return lines.join('\n');
@@ -50,7 +36,7 @@
 
     function link(beat) {
       const passes = Math.min(99, (state.challenge?.passes || 0) + 1);
-      return `#h-${encode(state.kitchen)}-${beat ? 'b' : 'x'}${passes}`;
+      return `#${LOOKS[game.lookName()].letter}-${encode(state.kitchen)}-${beat ? 'b' : 'x'}${passes}`;
     }
 
     function dare(beat) {
@@ -76,7 +62,7 @@
         signature = `${env.name}, ${count(state.kitchen.length, 'trap')}`;
       return {
         title: state.mode === 'back' ? 'Send it back' : 'Send it to a friend',
-        text: [dare(beat), picture(state.kitchen), signature].join('\n\n'),
+        text: [dare(beat), picture(state.kitchen, game.theme().words.emoji), signature].join('\n\n'),
         link: link(beat)
       };
     }
