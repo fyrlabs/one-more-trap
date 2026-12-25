@@ -2,7 +2,7 @@
 // One run: an egg sets off, and what happens in each sixtieth of a second until it breaks or gets home.
 (function (Trap) {
   const { TICK, FLOORS, newEgg, step, missWatcher, slotAt, onFloor } = Trap.rules;
-  const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
+  const { EGGS, FALL_FRAMES, HIT_FRAMES, HOME_JUMP } = Trap.config;
   const { LOOKS } = Trap.looks;
   const { BOARD_LEFT } = Trap.layout;
   const { lerp, UPRIGHT, postureOf } = Trap.math;
@@ -12,15 +12,14 @@
     AFTER_LAST_EGG = 1.15,
     AFTER_WIN = 1.25,
     AFTER_PLACING = 0.5;
-  const FREEZE_ON_BREAK = 4, // frames in which everything stands still
-    TAP_HOLD = 4, // the shortest tap counts as held this long, in frames
+  const TAP_HOLD = 4, // the shortest tap counts as held this long, in frames
     EARLY_PRESS = 7, // a press longer than this before landing is ignored
     BITS_GRAVITY = 1050,
     PUFF = 'rgba(255,243,220,.55)';
   // Modes in which the next offer is worked out.
   const LOOK_AHEAD = new Set(['run', 'dead', 'won', 'back']);
   // How an egg is squashed or stretched when something happens to it. It springs back by itself.
-  const SQUASH = { drop: -0.32, thud: -0.28, launch: 0.26, strain: 0.2, stiffness: 420, damping: 22 };
+  const SQUASH = { drop: -0.32, thud: -0.28, launch: 0.26, strain: 0.2, hit: -0.25, stiffness: 420, damping: 22 };
 
   Trap.parts.run = game => {
     const { env, random, view, state, setMode, modeAge } = game;
@@ -58,7 +57,7 @@
       if (state.panel) return;
       settleEffects();
       if (state.freeze > 0) {
-        state.freeze--;
+        if (--state.freeze === 0 && state.mode !== 'run') scatter();
         return;
       }
       const waited = modeAge();
@@ -164,24 +163,32 @@
       state.darkFloor = -1;
     }
 
+    // First it is seen against the trap that got it, flat and wide-eyed. Then it goes to pieces, see scatter.
     function breakEgg(killer) {
-      const which = EGGS - state.eggs;
       state.killer = killer;
       state.eggs--;
       state.log[state.log.length - 1]++;
       state.shake = game.isCalm() ? 0 : 1;
-      state.freeze = FREEZE_ON_BREAK;
+      state.freeze = HIT_FRAMES;
       state.brokenSince = state.time;
+      state.eggBefore = null;
+      state.squash = SQUASH.hit;
+      state.squashSpeed = 0;
+      state.scaredAt = state.time - 0.2;
       game.saveDaily();
       game.sounds.crack();
       game.buzz();
-      const x = eggX(),
-        ground = view.shelfY(state.floor);
-      state.splats.push({ x, y: ground, size: 10 + random() * 3, since: state.time, seed: random() * 9, which });
-      for (let i = 0; i < 16; i++) state.bits.push({ ...brokenBit(i, x, eggY() - 10, ground), which });
       if (state.eggs > 0) return setMode('dead');
       game.sounds.over();
       setMode('last');
+    }
+
+    function scatter() {
+      const which = EGGS - state.eggs - 1,
+        x = eggX(),
+        ground = view.shelfY(state.floor);
+      state.splats.push({ x, y: ground, size: 10 + random() * 3, since: state.time, seed: random() * 9, which });
+      for (let i = 0; i < 16; i++) state.bits.push({ ...brokenBit(i, x, eggY() - 10, ground), which });
     }
 
     // The first ones are bigger pieces of the runner. The rest is what was inside.

@@ -208,3 +208,36 @@ test('a trap that travels is drawn where it hits', () => {
       }
     }
 });
+
+test('a hit is seen before anything flies apart, and what rolls or flies does not stop for it', () => {
+  for (const [look, date] of Object.entries(DAYS))
+    for (const kind of LOOKS[look].kinds.filter(kind => rules.ruleOf[kind].solid)) {
+      const { moves } = rules.ruleOf[kind],
+        { game, state } = onOneFloor(date, [moves > 0 ? 0 : 2, TRAPS[kind]]),
+        theme = game.theme(),
+        draw = theme.runner,
+        places = [];
+      let seen = 0;
+      theme.runner = (x, y, pose) => {
+        if ('walk' in pose) seen++;
+        draw(x, y, pose);
+      };
+      theme.traps[TRAPS[kind]] = ({ frames }) => places.push(rules.trapAt(kind, rules.slotAt(2), frames));
+      for (let i = 0; i < 300 && state.mode === 'run'; i++) game.tick();
+      if (state.mode === 'run') continue;
+      while (state.freeze > 0) {
+        game.draw(1);
+        assert(!state.bits.some(bit => bit.isPiece) && !state.splats.length, `${look}: ${TRAPS[kind]}`);
+        game.tick();
+      }
+      assert(seen >= 4, `${look}: nobody sees ${TRAPS[kind]} hit`);
+      assert(state.splats.length === 1 && state.bits.length > 10);
+      if (!moves) continue;
+      places.length = 0;
+      for (let i = 0; i < 8; i++) {
+        game.tick();
+        game.draw(1);
+      }
+      assert(Math.abs(places.at(-1) - places[0]) > 5, `${look}: ${TRAPS[kind]} stops at a hit`);
+    }
+});

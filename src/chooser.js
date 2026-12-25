@@ -3,7 +3,7 @@
 (function (Trap) {
   const { TRAPS, CEILING, START, RUN_A_FRAME, TIMED, ruleOf, newEgg, step, slotAt, trapAt, solidAt } = Trap.rules;
   const { LOOKS } = Trap.looks;
-  const { EGGS } = Trap.config;
+  const { EGGS, HIT_FRAMES } = Trap.config;
   const { WIDTH } = Trap.layout;
   const { TAU, clamp, lerp, easeOut, swing, UPRIGHT, postureOf } = Trap.math;
   const { INK, CREAM } = Trap.colors;
@@ -58,7 +58,6 @@
         ...egg,
         posture,
         x: egg.distance - MIDDLE,
-        trapX: trapAt(kind, MIDDLE, egg.frames) - MIDDLE,
         firedAt,
         tuggedAt
       });
@@ -84,7 +83,11 @@
         frame = frames[Math.min(index, frames.length - 1)],
         hasFired = frame.firedAt !== null,
         sinceFired = hasFired ? (index - frame.firedAt) / 60 : 9,
-        sinceHit = isOver && breaks ? (index - frames.length) / 60 : 9,
+        after = isOver ? index - frames.length : 0, // frames
+        isHitting = isOver && breaks && after < HIT_FRAMES,
+        trapFrames = frame.frames + (breaks ? Math.max(0, after - HIT_FRAMES) : after),
+        trapX = trapAt(kind, MIDDLE, trapFrames) - MIDDLE,
+        sinceHit = isOver && breaks ? after / 60 : 9,
         tug = isOver ? 0 : swing((index - frame.tuggedAt) / 60, 0.3),
         isDark = ruleOf[kind].says === 'dark' && hasFired && !isOver,
         scale = (height - SHELF_EDGE) / CEILING;
@@ -97,24 +100,24 @@
       ctx.fillRect(x, y + height - SHELF_EDGE, width, SHELF_EDGE);
       ctx.translate(x + width / 2 + loopOf(kind).shift * scale, y + height - SHELF_EDGE);
       ctx.scale(scale, scale);
-      at(frame.trapX, 0, () =>
+      at(trapX, 0, () =>
         game.drawTrapAt(kind, {
           now: state.time,
           sinceFired,
           hasFired,
           sinceHit,
-          frames: frame.frames,
-          solid: ruleOf[kind].solid && solidAt(kind, SLOT, frame.frames + (isOver ? index - frames.length : 0)),
+          frames: trapFrames,
+          solid: ruleOf[kind].solid && solidAt(kind, SLOT, trapFrames),
           isRidden: frame.ride >= 0,
           tug,
-          gap: frame.x - frame.trapX,
+          gap: frame.x - trapX,
           height: frame.height,
           off: isDark
         })
       );
       if (isDark)
         game.drawDarkness(-200, -120, 400, 121, frame.x, -frame.height - 14, lerp(200, 30, easeOut(sinceFired / 0.25)));
-      if (!isOver) drawLoopEgg(kind, frame, sinceFired, tug);
+      if (!isOver || isHitting) drawLoopEgg(kind, frame, sinceFired, tug, isHitting && { squash: -0.25, shock: 1 });
       else if (breaks)
         game.theme().broken({
           x: frame.x,
@@ -122,18 +125,19 @@
           size: 10,
           seed: kind,
           which: kind % EGGS,
-          since: state.time - sinceHit
+          since: state.time - sinceHit + HIT_FRAMES / 60
         });
       ctx.restore();
     }
 
-    function drawLoopEgg(kind, frame, sinceFired, tug) {
+    function drawLoopEgg(kind, frame, sinceFired, tug, extra) {
       game.drawRunner(frame, frame.x, -frame.height, tug, {
         facing: 1,
         walk: frame.frames - 1,
         ...frame.posture,
         which: kind % EGGS,
-        spin: frame.backward ? clamp(sinceFired / 0.45, 0, 1) * TAU : 0
+        spin: frame.backward ? clamp(sinceFired / 0.45, 0, 1) * TAU : 0,
+        ...extra
       });
     }
 

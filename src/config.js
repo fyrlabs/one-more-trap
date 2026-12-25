@@ -23,6 +23,7 @@
     COUNTER: { site: 'onemoretrap.com', address: 'https://onemoretrap.goatcounter.com/count' },
     EGGS: 6, // in a carton
     FALL_FRAMES: 22, // how long an egg takes to drop to the next shelf, in sixtieths of a second
+    HIT_FRAMES: 5, // how long everything holds still when an egg hits a trap
     HOME_JUMP: 0.36 // seconds from the last shelf into the bowl
   };
 })((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));
