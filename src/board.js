@@ -199,7 +199,8 @@
             vy: -300,
             worry: 0.6,
             squash: 0.12,
-            lean: state.lean * (1 - part),
+            lean: state.posture.lean * (1 - part),
+            skids: state.posture.skids && part < 0.5,
             which: whichEgg()
           }
         );
@@ -220,7 +221,7 @@
         walk: state.steps,
         squash: state.squash,
         spin: egg.backward ? clamp(state.spinFrames / 27, 0, 1) * TAU : 0,
-        lean: state.lean,
+        ...state.posture,
         worry: state.worry,
         shock: Math.min(1, swing(state.time - state.scaredAt, 0.7) * 2),
         which: whichEgg()
@@ -230,16 +231,14 @@
     // How a runner looks after what the rules have done to it. Also for the cards.
     function drawRunner(egg, x, y, tug, pose) {
       const sneezing = egg.sneezeIn > 0,
-        skids = egg.slide > 0,
         trembles = sneezing || tug > 0;
-      if (skids) brush.speedLines(x, y, pose.facing, egg.frames);
+      if (egg.slide > 0) brush.speedLines(x, y, pose.facing, egg.frames);
       game.theme().runner(x + (trembles ? Math.sin(egg.frames) : 0), y - tug * 4, {
         airborne: !egg.grounded,
         vy: egg.vy,
         flushed: sneezing,
-        skids,
         ...pose,
-        worry: trembles ? 1 : skids ? Math.max(0.6, pose.worry || 0) : pose.worry
+        worry: trembles ? 1 : pose.skids ? Math.max(0.6, pose.worry || 0) : pose.worry
       });
     }
 

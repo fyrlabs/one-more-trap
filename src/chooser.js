@@ -5,7 +5,7 @@
   const { LOOKS } = Trap.looks;
   const { EGGS } = Trap.config;
   const { WIDTH } = Trap.layout;
-  const { TAU, clamp, lerp, easeOut, swing, leanOf } = Trap.math;
+  const { TAU, clamp, lerp, easeOut, swing, UPRIGHT, postureOf } = Trap.math;
   const { INK, CREAM } = Trap.colors;
 
   const SLOT = 2, // the trap stands in the middle of the floor
@@ -43,7 +43,7 @@
     let sinceHop = -1,
       firedAt = null,
       tuggedAt = -99,
-      lean = 0;
+      posture = UPRIGHT;
     while (frames.length < LONGEST && egg.distance < MIDDLE + 96) {
       const events = [],
         gap = egg.distance - trapAt(kind, MIDDLE, egg.frames);
@@ -53,10 +53,10 @@
       if (sinceHop >= 0) sinceHop++;
       if (events.some(event => event.index === 0)) firedAt = frames.length;
       if (events.some(event => event.type === 'strain')) tuggedAt = frames.length;
-      lean = leanOf(egg, lean);
+      posture = postureOf(egg, posture);
       frames.push({
         ...egg,
-        lean,
+        posture,
         x: egg.distance - MIDDLE,
         trapX: trapAt(kind, MIDDLE, egg.frames) - MIDDLE,
         firedAt,
@@ -130,7 +130,7 @@
       game.drawRunner(frame, frame.x, -frame.height, tug, {
         facing: 1,
         walk: frame.frames - 1,
-        lean: frame.lean,
+        ...frame.posture,
         which: kind % EGGS,
         spin: frame.backward ? clamp(sinceFired / 0.45, 0, 1) * TAU : 0
       });

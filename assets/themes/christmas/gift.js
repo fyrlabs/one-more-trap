@@ -23,8 +23,20 @@
     function legs(walk, airborne, skids) {
       for (const side of [-1, 1]) {
         const step = skids ? 0 : walk * 0.62,
-          reach = airborne ? side * 1.5 + 2 : skids ? 6 + side * 2.5 : Math.sin(step) * side * 5.5,
-          lift = airborne ? -3 : skids ? side - 1 : Math.max(0, Math.cos(step) * side) * -2.5,
+          reach = skids
+            ? airborne
+              ? 10 - side * 2.5
+              : 6 + side * 2.5
+            : airborne
+              ? side * 1.5 + 2
+              : Math.sin(step) * side * 5.5,
+          lift = skids
+            ? airborne
+              ? side * 1.6 - 5
+              : side - 1
+            : airborne
+              ? -3
+              : Math.max(0, Math.cos(step) * side) * -2.5,
           footX = side * 3 + reach,
           footY = -1.2 + lift + (airborne ? 1 : 0);
         ctx.beginPath();

@@ -625,11 +625,34 @@ test('a runner leans back when it skids and into it when it is stuck, in every l
     while (state.floor < 1) {
       game.tick();
       game.draw(1);
-      leans.push(state.lean);
+      leans.push(state.posture.lean);
     }
     assert(leans.some(isRight), id);
     assert(Math.abs(leans.at(-1)) < 0.05, id + ', upright again');
   }
+});
+
+test('a hop off something slippery stays slippery until it lands, and any other hop does not', () => {
+  // Answers whether the feet are out from under it, in the air and right after it lands.
+  const hopWith = (id, slot) => {
+    const { game, state } = stage(...PHONE, { date: CHRISTMAS });
+    state.kitchen = [{ floor: 0, slot, kind: rules.KIND[id] }];
+    game.launch();
+    while (state.floor < 0 || state.egg.distance < 160) game.tick();
+    state.pressed = true;
+    const inAir = [];
+    do {
+      game.tick();
+      inAir.push(state.posture.skids);
+    } while (!state.egg.grounded);
+    const landed = inAir.pop();
+    return [new Set(inAir), landed, state.egg.slide > 0];
+  };
+  const [onIce, landed, isSliding] = hopWith('butter', 1);
+  assert.deepStrictEqual([...onIce], [true]);
+  assert.strictEqual(landed, isSliding);
+  assert(isSliding, 'a tap on ice lands on its feet too late');
+  assert.deepStrictEqual([...hopWith('forks', 4)[0]], [false]);
 });
 
 test('what falls from the ceiling is drawn where it is', () => {

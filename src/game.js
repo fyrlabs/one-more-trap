@@ -72,7 +72,7 @@
     darkSince: 0,
     tuggedAt: -9, // when the player last tried to hop out of honey
     scaredAt: -9, // when a trap last missed the egg by a hair
-    lean: 0, // how far the egg leans
+    posture: Trap.math.UPRIGHT, // see postureOf
     launchSince: -99, // moments the characters react to
     brokenSince: -99,
     homeSince: -99,
