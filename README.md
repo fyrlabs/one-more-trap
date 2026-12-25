@@ -5,16 +5,18 @@ A hen lays an egg. A chef waits below with a bowl. Everything in between is tryi
 Get one egg to the chef, add a trap, do it again, and send your kitchen to a friend.
 
 <p align="center">
-  <img src="docs/clip-kitchen.gif" width="48%" alt="Looping clip of the kitchen: an egg hops over the traps and lands in the chef's bowl, the player picks a rolling pin and puts it on the top shelf, and the next egg runs into it and cracks.">
-  <img src="docs/clip-christmas.gif" width="48%" alt="The same round in Santa's Gift Run: a gift hops down a snowy house to a child by the tree, the player adds a snowball, and the next gift runs into it and tears.">
+  <img src="docs/clip-kitchen.gif" width="32%" alt="Looping clip of the kitchen: an egg hops over the traps and lands in the chef's bowl, the player picks a rolling pin and puts it on the top shelf, and the next egg runs into it and cracks.">
+  <img src="docs/clip-christmas.gif" width="32%" alt="The same round in Santa's Gift Run: a gift hops down a snowy house to a child by the tree, the player adds a snowball, and the next gift runs into it and tears.">
+  <img src="docs/clip-newyear.gif" width="32%" alt="The same round at the New Year party: a balloon hops down a tower to a guest under a clock, fireworks go off, the player adds a disco ball, and the next balloon runs into it and pops.">
 </p>
-<p align="center"><b>Left:</b> the kitchen, all year. <b>Right:</b> Santa's Gift Run, December 1 to 30. The same round, in two looks.</p>
+<p align="center"><b>Left:</b> the kitchen, all year. <b>Middle:</b> Santa's Gift Run, December 1 to 30. <b>Right:</b> the New Year party, December 31 to January 3. The same round, in three looks.</p>
 
-The twelve traps, in both:
+The twelve traps, in all three:
 
 <p align="center">
-  <img src="docs/traps-kitchen.png" width="48%" alt="Forks, hot plate, cleaver, toaster, rolling pin, butter, syrup, pepper, grater, mouse, spatula and light switch, each beside an egg">
-  <img src="docs/traps-christmas.png" width="48%" alt="Candy canes, fireplace, icicles, pop-up toy, snowball, ice, sticky candy, snow globe, little tree, toy train, seesaw and fairy lights, each beside a gift">
+  <img src="docs/traps-kitchen.png" width="32%" alt="Forks, hot plate, cleaver, toaster, rolling pin, butter, syrup, pepper, grater, mouse, spatula and light switch, each beside an egg">
+  <img src="docs/traps-christmas.png" width="32%" alt="Candy canes, fireplace, icicles, pop-up toy, snowball, ice, sticky candy, snow globe, little tree, toy train, seesaw and fairy lights, each beside a gift">
+  <img src="docs/traps-newyear.png" width="32%" alt="Party hats, dance floor, hanging stars, party popper, disco ball, confetti, frosting, glitter, rocket, hedgehog, party blower and spotlight, each beside a balloon">
 </p>
 
 A one-thumb browser game. Plain JavaScript on a canvas, with no build step and no server. Visits to onemoretrap.com are counted with [GoatCounter](https://www.goatcounter.com), without cookies. Other copies of the game send nothing.
@@ -62,6 +64,7 @@ A theme is what the game looks like and what it calls things: who sends the egg 
 
 - `assets/themes/kitchen/`, the everyday one: a hen lays the egg, and a chef catches it in a bowl.
 - `assets/themes/christmas/`, Santa's Gift Run, December 1 to 30: Santa drops a gift down the chimney, and a child waits for it by the tree.
+- `assets/themes/newyear/`, the New Year party, December 31 to January 3: a host blows up a balloon at the top of a tower, and a guest waits for it under the clock.
 
 A holiday theme shows on its own days, by the player's calendar. The days are in one short list, `LOOKS`, at the top of `src/config.js`. Players can switch it off in settings.
 
@@ -89,7 +92,7 @@ The same tests run on GitHub for every pull request.
 
 `test/fair.js` builds kitchens the way players do and sends a steady but human player through every floor. It fails if any floor is close to impossible.
 
-`npm run pictures` redraws the icon, the link preview and the pictures above from the game itself.
+`npm run pictures` redraws the icon, the link preview and the pictures above from the game itself. `node tools/readme.js newyear` redraws the pictures of one look.
 
 `node test/sim.js 6 0 30` plays 30 games each with simulated players: six eggs, first kitchen.
 

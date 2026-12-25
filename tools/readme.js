@@ -1,5 +1,6 @@
-// Draws the pictures in the README from the game itself, into docs/: a short looping clip and the twelve traps, each in both
-// looks.
+// Draws the pictures in the README from the game itself, into docs/: a short looping clip and the twelve traps, each in every
+// look.
+// Usage: node tools/readme.js [one look, such as newyear]
 const fs = require('fs'),
   path = require('path');
 const { GifEncoder } = require('@napi-rs/canvas');
@@ -10,7 +11,8 @@ const WIDTH = 390,
   HEIGHT = 760,
   FPS = 20,
   EVERYDAY = new Date(2027, 5, 1), // a day without a holiday look
-  CHRISTMAS = new Date(2027, 11, 24);
+  CHRISTMAS = new Date(2027, 11, 24),
+  NEW_YEAR = new Date(2027, 11, 31);
 const DOCS = path.join(__dirname, '../docs');
 fs.mkdirSync(DOCS, { recursive: true });
 const save = (name, data) => fs.writeFileSync(path.join(DOCS, name), data);
@@ -195,8 +197,10 @@ function saveClip(name, frames) {
 
 for (const [look, date] of [
   ['kitchen', EVERYDAY],
-  ['christmas', CHRISTMAS]
+  ['christmas', CHRISTMAS],
+  ['newyear', NEW_YEAR]
 ]) {
+  if (process.argv[2] && process.argv[2] !== look) continue;
   drawTraps(`traps-${look}.png`, date);
   let frames;
   while (!frames) frames = filmClip(date); // the three traps on offer are random, so this can take a few tries

@@ -7,6 +7,7 @@ const { stage, autoplay, random } = require('./stage.js');
 const PHONE = [390, 760],
   SHORT = [390, 722]; // no spare height, so everything is at its usual place
 const CHRISTMAS = new Date(2026, 11, 24),
+  NEW_YEAR = new Date(2026, 11, 31),
   SUMMER = new Date(2027, 5, 1);
 
 const isOpen = spot => spot.state === 'open';
@@ -435,10 +436,12 @@ test('a holiday look comes and goes with the calendar', () => {
   assert.strictEqual(lookOn(2026, 11, 30), '');
   assert.strictEqual(lookOn(2026, 12, 1), 'christmas');
   assert.strictEqual(lookOn(2026, 12, 30), 'christmas');
-  assert.strictEqual(lookOn(2026, 12, 31), '');
-  assert.strictEqual(lookOn(2027, 1, 1), '');
+  assert.strictEqual(lookOn(2026, 12, 31), 'newyear');
+  assert.strictEqual(lookOn(2027, 1, 1), 'newyear');
+  assert.strictEqual(lookOn(2027, 1, 3), 'newyear');
+  assert.strictEqual(lookOn(2027, 1, 4), '');
 
-  // For looks still to come: one that runs past the end of the year, and one of a single day.
+  // Any look can run past the end of the year, or last a single day.
   const looks = [
     { name: 'a', first: '12-31', last: '01-02' },
     { name: 'b', first: '03-05', last: '03-05' }
@@ -456,21 +459,23 @@ test('a holiday look comes and goes with the calendar', () => {
 });
 
 test('a holiday look changes no rule and no shared word', () => {
-  const both = [CHRISTMAS, SUMMER].map(date => stage(...PHONE, { hash: '#h-cahanbdc', date })),
-    [dressed, plain] = both;
-  assert.notStrictEqual(dressed.state.look, plain.state.look);
-  assert.strictEqual(dressed.message(), plain.message());
-  assert.doesNotMatch(dressed.message(), /egg|gift|kitchen|house|chef|hen\b|santa/i);
-  assert.strictEqual(codeOf(dressed), codeOf(plain));
-  for (const { game } of both) game.press();
-  for (let i = 0; i < 400; i++) {
-    for (const { game } of both) {
-      if (i === 60 || i === 120) game.press();
-      if (i === 66 || i === 150) game.release();
-      game.tick();
+  for (const holiday of [CHRISTMAS, NEW_YEAR]) {
+    const both = [holiday, SUMMER].map(date => stage(...PHONE, { hash: '#h-cahanbdc', date })),
+      [dressed, plain] = both;
+    assert.notStrictEqual(dressed.state.look, plain.state.look);
+    assert.strictEqual(dressed.message(), plain.message());
+    assert.doesNotMatch(dressed.message(), /egg|gift|balloon|kitchen|house|tower|chef|hen\b|santa|party/i);
+    assert.strictEqual(codeOf(dressed), codeOf(plain));
+    for (const { game } of both) game.press();
+    for (let i = 0; i < 400; i++) {
+      for (const { game } of both) {
+        if (i === 60 || i === 120) game.press();
+        if (i === 66 || i === 150) game.release();
+        game.tick();
+      }
+      assert.deepStrictEqual(dressed.state.egg, plain.state.egg);
+      assert.strictEqual(dressed.state.mode, plain.state.mode);
     }
-    assert.deepStrictEqual(dressed.state.egg, plain.state.egg);
-    assert.strictEqual(dressed.state.mode, plain.state.mode);
   }
 });
 
@@ -482,21 +487,25 @@ test('a look stays for the whole game, also over midnight', () => {
   wait(played, 200);
   assert.strictEqual(played.state.look, 'christmas');
   played.game.newGame();
-  assert.strictEqual(played.state.look, '');
+  assert.strictEqual(played.state.look, 'newyear');
 });
 
 test('every theme has a drawing and words for every trap, and what they say fits', () => {
-  for (const month of [5, 11]) {
-    const { game } = stage(...PHONE, { date: new Date(2026, month, 24) }),
-      { traps, words } = game.theme();
+  for (const date of [SUMMER, CHRISTMAS, NEW_YEAR]) {
+    const { game } = stage(...PHONE, { date }),
+      { traps, words } = game.theme(),
+      { linesOf } = game.brush;
     assert.deepStrictEqual(Object.keys(traps).sort(), [...rules.TRAPS].sort());
     assert.deepStrictEqual(Object.keys(words.traps).sort(), [...rules.TRAPS].sort());
-    for (const { name, does, tip } of Object.values(words.traps)) assert(name && does && tip);
+    for (const { name, does, tip } of Object.values(words.traps)) {
+      assert(name && does && tip);
+      assert(linesOf(does, 108, 12.5).length <= 2, `"${does}" runs off its card in How to play`);
+    }
   }
 });
 
 test('every theme can show each trap at work, moving and still', () => {
-  for (const date of [SUMMER, CHRISTMAS])
+  for (const date of [SUMMER, CHRISTMAS, NEW_YEAR])
     for (const calm of ['0', '1']) {
       const played = stage(...PHONE, { date, saved: { calm } }),
         { game, state } = played;
@@ -507,6 +516,23 @@ test('every theme can show each trap at work, moving and still', () => {
         for (let i = 0; i < 60; i++) wait(played, 5);
       }
     }
+});
+
+test('at New Year a win brings fireworks, and with less motion they stand still', () => {
+  for (const calm of ['0', '1']) {
+    const played = stage(...PHONE, { date: NEW_YEAR, saved: { calm } }),
+      { game, state, canvas } = played,
+      // The sky above the tower on the right, as numbers.
+      sky = () => canvas.getContext('2d').getImageData(290, 0, 100, 100).data.join();
+    start(played);
+    playUntil(played, 'won', autoplay(played));
+    Object.assign(state, { homeSince: -99 }); // long ago
+    game.draw();
+    const quiet = sky();
+    state.homeSince = state.time - 1.2;
+    game.draw();
+    assert.notStrictEqual(sky(), quiet, `calm ${calm}`);
+  }
 });
 
 test('settings are remembered, and the holiday switch shows only when there is a holiday look', () => {

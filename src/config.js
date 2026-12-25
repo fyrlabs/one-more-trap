@@ -3,9 +3,12 @@
 // where visits are counted.
 (function (Trap) {
   // Holiday looks, by the player's own calendar. To move one, change its days: month-day, first and last both included.
-  // A look may run past New Year's Eve, such as '12-31' to '01-02'. The first one that fits the day is used.
+  // A look may run past the end of the year. The first one that fits the day is used.
   // A new name needs a theme of that name, in assets/themes/. On all other days it is the everyday kitchen.
-  const LOOKS = [{ name: 'christmas', first: '12-01', last: '12-30' }];
+  const LOOKS = [
+    { name: 'christmas', first: '12-01', last: '12-30' },
+    { name: 'newyear', first: '12-31', last: '01-03' }
+  ];
 
   function lookOn(date, looks = LOOKS) {
     const day = [date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-');

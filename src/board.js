@@ -14,11 +14,12 @@
     const { ctx, fill, line, roundRect, box, circle, dot, oval } = brush;
 
     function drawKitchen() {
-      const theme = game.theme();
-      theme.backdrop(view, view.boardTop + FLOORS * FLOOR_HEIGHT - 26);
+      const theme = game.theme(),
+        mood = moodNow();
+      theme.backdrop(view, view.boardTop + FLOORS * FLOOR_HEIGHT - 26, mood);
       drawFrame(theme);
       for (let floor = 0; floor < FLOORS; floor++) {
-        drawWall(floor);
+        drawWall(floor, mood);
         if (floor < FLOORS - 1) drawGap(floor);
       }
       // The hole that runners come through.
@@ -38,11 +39,11 @@
 
     const floorShape = floor => roundRect(BOARD_LEFT, view.ceilingY(floor), SHELF, CEILING, floor ? 3 : 7);
 
-    function drawWall(floor) {
+    function drawWall(floor, mood) {
       ctx.save();
       floorShape(floor);
       ctx.clip();
-      game.theme().wall(floor, BOARD_LEFT, view.ceilingY(floor), SHELF);
+      game.theme().wall(floor, BOARD_LEFT, view.ceilingY(floor), SHELF, mood);
       ctx.restore();
     }
 
