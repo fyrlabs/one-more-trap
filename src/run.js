@@ -33,6 +33,7 @@
         egg: newRunner(),
         eggBefore: null,
         floor: -1,
+        clocks: [],
         fallLeft: FALL_FRAMES,
         fallFrom: { x: BOARD_LEFT + 22, y: view.boardTop - 26, speed: 0 },
         pressed: false,
@@ -50,12 +51,14 @@
 
     function tick() {
       state.time += TICK;
+      state.isStill = !!state.panel || state.freeze > 0;
       if (state.panel) return;
       settleEffects();
       if (state.freeze > 0) {
         if (--state.freeze === 0 && ['dead', 'last'].includes(state.mode)) scatter();
         return;
       }
+      state.clocks = state.clocks.map(frames => frames + 1);
       const waited = modeAge();
       if (LOOK_AHEAD.has(state.mode)) game.lookAhead();
       switch (state.mode) {
@@ -101,6 +104,7 @@
       if (--state.fallLeft > 0) return;
       state.floor++;
       Object.assign(state.egg, newRunner());
+      state.clocks.push(0);
       isMissed = missWatcher(onFloor(state.kitchen, state.floor));
       state.squash = SQUASH.drop;
       state.posture = UPRIGHT;
@@ -152,6 +156,7 @@
     const eggY = () => view.shelfY(state.floor) - state.egg.height;
 
     function leaveFloor() {
+      state.lightSince = state.time;
       if (state.floor === FLOORS - 1) return getHome();
       // From where it was a step ago, because that is where it is drawn now.
       const { distance, height } = state.eggBefore;
@@ -161,8 +166,6 @@
         speed: -state.egg.vy
       };
       state.fallLeft = FALL_FRAMES;
-      state.eggBefore = null;
-      state.lightSince = state.time;
     }
 
     // First it is seen against the trap that got it, flat and wide-eyed. Then it goes to pieces, see scatter.
@@ -173,7 +176,6 @@
       state.shake = game.isCalm() ? 0 : 1;
       state.freeze = HIT_FRAMES;
       state.brokenSince = state.time;
-      state.eggBefore = null;
       state.squash = SQUASH.hit;
       state.squashSpeed = 0;
       state.scaredAt = state.time - 0.2;

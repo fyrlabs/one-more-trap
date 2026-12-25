@@ -53,6 +53,8 @@
         spots: [],
         egg: null,
         killer: null,
+        firedAt: {},
+        clocks: [],
         floor: -1,
         darkFloor: -1,
         freeze: 0

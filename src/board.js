@@ -2,7 +2,7 @@
 // Draws the board: the kitchen's shelves, the traps and the eggs in motion.
 (function (Trap) {
   const { FLOORS, SHELF, START, CEILING, TRAPS, ruleOf, slotAt, trapAt, solidAt, isGone, onFloor } = Trap.rules;
-  const { EGGS, FALL_FRAMES, HIT_FRAMES, HOME_JUMP } = Trap.config;
+  const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
   const { BOARD_LEFT, FLOOR_HEIGHT } = Trap.layout;
   const { TAU, clamp, lerp, easeOut, swing } = Trap.math;
   const { CREAM, YOLK, DARK } = Trap.colors;
@@ -87,14 +87,10 @@
     const isBroken = () => ['dead', 'last'].includes(state.mode);
     const isHitting = () => isBroken() && state.freeze > 0;
 
-    // Frames since an egg landed on this floor. Traps go on for a while after it broke there or left, so that nothing
-    // that rolls, flies or falls stops in its tracks.
-    function framesOn(floor) {
-      if (floor !== state.floor || !(state.mode === 'run' || isBroken())) return 0;
-      const sinceBreak = isBroken() ? Math.floor((state.time - state.brokenSince) * 60) - HIT_FRAMES : 0,
-        sinceLeaving = state.fallLeft ? FALL_FRAMES - state.fallLeft : 0;
-      return state.egg.frames + Math.max(0, sinceBreak) + sinceLeaving;
-    }
+    // Frames since an egg landed on this floor. They go on after it broke there or left, so that nothing that rolls, flies or
+    // falls stops in its tracks or jumps back to where it began.
+    const framesOn = floor =>
+      state.mode === 'run' || state.mode === 'won' || isBroken() ? state.clocks[floor] || 0 : 0;
 
     // What the characters react to.
     const moodNow = () => ({
@@ -110,8 +106,10 @@
 
     function drawTrap(trap) {
       const frames = framesOn(trap.floor),
-        eggIsHere = frames > 0 && !state.fallLeft,
-        along = trapAt(trap.kind, slotAt(trap.slot), frames);
+        eggIsHere = frames > 0 && trap.floor === state.floor && !state.fallLeft && state.mode !== 'won',
+        // Between two steps, like the runner.
+        now = frames && frames - 1 + view.between,
+        along = trapAt(trap.kind, slotAt(trap.slot), now);
       if (isGone(trap.kind, along)) return;
       let x = view.alongX(trap.floor, along),
         y = view.shelfY(trap.floor),
@@ -131,7 +129,7 @@
           sinceHit: trap === state.killer && isBroken() ? state.time - state.brokenSince : 9,
           frames,
           solid: ruleOf[trap.kind].solid && solidAt(trap.kind, trap.slot, frames),
-          isRidden: eggIsHere && onFloor(state.kitchen, trap.floor)[state.egg.ride] === trap,
+          isRidden: eggIsHere && state.egg.grounded && onFloor(state.kitchen, trap.floor)[state.egg.ride] === trap,
           tug: eggIsHere ? swing(state.time - state.tuggedAt, 0.3) : 0,
           gap: eggIsHere ? state.egg.distance - along : -999,
           height: eggIsHere ? state.egg.height : 0,

@@ -45,6 +45,8 @@
     floor: 0,
     fallLeft: 0, // frames until it lands on the next floor
     fallFrom: null,
+    clocks: [], // for each floor an egg has landed on, the frames since then
+    isStill: false, // while a panel is open, and for a moment after that and after a hit
     holding: false, // the player's finger
     pressed: false,
 
@@ -70,7 +72,7 @@
     darkSince: 0,
     lightSince: Infinity, // and when it was light again
     tuggedAt: -9, // when the player last tried to hop out of honey
-    scaredAt: -9, // when a trap last missed the egg by a hair
+    scaredAt: -9, // when something last scared the egg
     posture: Trap.math.UPRIGHT, // see postureOf
     launchSince: -99, // moments the characters react to
     brokenSince: -99,

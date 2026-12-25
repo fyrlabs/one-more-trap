@@ -275,3 +275,67 @@ test('from one floor to the next and home, a runner never jumps or brakes in mid
       });
     }
 });
+
+test('nothing trembles or jumps, however often the screen is drawn', () => {
+  // Four pictures to a step. What rolls away from under a gift moves with it, and a pause stands still.
+  const { game, state } = onOneFloor(DAYS.christmas, [1, 'train'], [4, 'snowball']),
+    theme = game.theme(),
+    { ctx } = game.brush,
+    seen = {};
+  theme.runner = (x, y, pose) => 'walk' in pose && (seen.runner = x);
+  for (const id of ['train', 'snowball'])
+    theme.traps[id] = () => (seen[id] = ctx.getTransform().e / game.view.ratio / game.view.scale + game.view.left);
+  const draws = ticks =>
+    Array.from({ length: ticks * 4 }, (_, i) => {
+      if (i % 4 === 0) game.tick();
+      game.draw((i % 4) / 4);
+      return { ...seen };
+    });
+  const steps = (film, id) => film.slice(1).map((now, i) => now[id] - film[i][id]);
+  while (state.egg.frames < 51) game.tick();
+  game.press();
+  draws(8);
+  game.release();
+  for (let i = 0; i < 60 && !(state.egg.ride >= 0 && state.egg.grounded); i++) game.tick();
+  assert(state.egg.ride >= 0, 'on the train');
+  draws(2);
+  const film = draws(12),
+    apart = film.map(({ runner, train }) => runner - train);
+  assert(Math.max(...apart) - Math.min(...apart) < 0.01, 'the gift sits still on the train');
+  assert(steps(film, 'train').every(moved => Math.abs(moved - 80 / 240) < 0.01));
+  game.openPanel('settings');
+  draws(1);
+  for (const id of ['runner', 'train', 'snowball'])
+    assert(
+      steps(draws(6), id).every(moved => moved === 0),
+      id
+    );
+});
+
+test('traps an egg has passed go on, and the light comes back, also after the last floor', () => {
+  for (const [last, date, id] of [
+    [false, DAYS.kitchen, 'mouse'],
+    [true, DAYS.christmas, 'train']
+  ]) {
+    const { game, state } = stage(...PHONE, { date }),
+      kitchen = [
+        { floor: last ? 3 : 0, slot: 3, kind: rules.KIND[id] },
+        { floor: last ? 3 : 0, slot: 0, kind: rules.KIND.lights }
+      ],
+      places = [];
+    game.theme().traps[id] = ({ frames }) => places.push(frames);
+    state.kitchen = kitchen;
+    game.launch();
+    while (state.floor < kitchen[0].floor) game.tick();
+    for (let i = 0; i < 165; i++) {
+      game.tick();
+      game.draw(1);
+    }
+    assert(last ? state.mode === 'won' : state.floor === 1, state.mode);
+    assert(
+      places.every((frames, i) => !i || frames === places[i - 1] + 1),
+      `${id} jumps: ${places}`
+    );
+    assert(state.time > state.lightSince, 'light again');
+  }
+});

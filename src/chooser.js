@@ -108,7 +108,7 @@
           sinceHit,
           frames: trapFrames,
           solid: ruleOf[kind].solid && solidAt(kind, SLOT, trapFrames),
-          isRidden: frame.ride >= 0,
+          isRidden: frame.ride >= 0 && frame.grounded,
           tug,
           gap: frame.x - trapX,
           height: frame.height,
@@ -117,7 +117,7 @@
       );
       if (isDark)
         game.drawDarkness(-200, -120, 400, 121, frame.x, -frame.height - 14, lerp(200, 30, easeOut(sinceFired / 0.25)));
-      if (!isOver || isHitting) drawLoopEgg(kind, frame, sinceFired, tug, isHitting && { squash: -0.25, shock: 1 });
+      if (!isOver || isHitting) drawLoopEgg(kind, frame, tug, isHitting && { squash: -0.25, shock: 1 });
       else if (breaks)
         game.theme().broken({
           x: frame.x,
@@ -130,7 +130,7 @@
       ctx.restore();
     }
 
-    function drawLoopEgg(kind, frame, sinceFired, tug, extra) {
+    function drawLoopEgg(kind, frame, tug, extra) {
       game.drawRunner(frame, frame.x, -frame.height, tug, {
         facing: 1,
         walk: frame.frames - 1,

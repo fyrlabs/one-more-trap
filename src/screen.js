@@ -19,7 +19,7 @@
 
     // `between` is how far the clock is between two steps, 0 to 1.
     function draw(between = 0) {
-      view.between = between;
+      view.between = state.isStill ? 1 : between;
       hotspots.length = 0;
       const scale = view.ratio * view.scale,
         shake = state.shake * 7;
