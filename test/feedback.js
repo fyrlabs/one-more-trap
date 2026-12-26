@@ -63,6 +63,95 @@ test('one trap can make the next one easier: butter and honey each get a walker 
   assert(!getsThrough([first, second, fourth], 'egg'));
 });
 
+test('a launch clears the next low hazard without input, in every look', () => {
+  for (const [look, { body }] of Object.entries(LOOKS)) {
+    const floor = kitchens.decode('bdca', look),
+      [launch, danger] = floor,
+      check = fairness.of(look);
+    assert.strictEqual(kitchens.encode(floor), 'bdca');
+    assert.strictEqual(check.spot([danger], launch.kind, 0, launch.slot), 'open');
+    assert.strictEqual(check.spot([launch], danger.kind, 0, danger.slot), 'open');
+    assert(!getsThrough([danger], body));
+    assert(getsThrough(floor, body));
+    const { game, state } = onOneFloor(DAYS[look], [1, 'toaster'], [2, 'forks']);
+    while (state.egg.distance < rules.slotAt(2) && state.mode === 'run') game.tick();
+    assert(state.egg.height > rules.solidAt(danger.kind, 2, 0).top);
+    assert(state.trail.length > 0 && state.trail.length <= game.state.egg.frames);
+    for (let i = 0; i < 60 && !state.fallLeft; i++) game.tick();
+    assert(state.fallLeft && !state.trail.length);
+  }
+});
+
+test('a dance floor brings the last safe long press forward by 16 frames', () => {
+  const pair = kitchens.decode('aqcs', 'newyear'),
+    check = fairness.of('newyear');
+  assert(check.fair(pair));
+  assert.strictEqual(check.spot([pair[1]], pair[0].kind, 0, 0), 'open');
+  // Press at a time, not a position. A press while already bouncing may be buffered for the next landing.
+  function wins(traps, wait) {
+    const egg = rules.newEgg('balloon');
+    for (let i = 0; i < 150; i++) {
+      const result = rules.step(egg, traps, { pressed: i === wait, held: i >= wait && i < wait + 30 });
+      if (result !== 'run') return result === 'exit';
+    }
+    return false;
+  }
+  for (let frame = 0; frame < 40; frame++) {
+    assert.strictEqual(wins([pair[1]], frame), frame <= 26);
+    assert.strictEqual(wins(pair, frame), frame <= 10);
+  }
+});
+
+test('wings reflect the entire floor and leave the offer, touch targets and link alone', () => {
+  const said = [],
+    played = stage(...SHORT, { hash: '#n-ca', say: words => said.push(words) }),
+    { game, state } = played,
+    kind = rules.KIND.toaster;
+  function choose() {
+    state.offered = [kind];
+    state.spotsFor = [fairness.of('newyear').spots(state.kitchen, kind)];
+    game.showOffer();
+    game.choose(0);
+    assert.deepStrictEqual(state.spots.map(({ winged, ...spot }) => spot), state.spotsFor[0]);
+  }
+  choose();
+  assert.deepStrictEqual(state.spots.filter(s => s.winged).map(s => s.slot), [1]);
+  assert.match(played.wordsOnScreen(), /Wings/);
+  game.pressKey('ArrowRight');
+  game.pressKey('ArrowRight');
+  assert.match(said.at(-1), /No hop needed/);
+  game.pressKey('Enter');
+  assert.strictEqual(kitchens.encode(state.kitchen), 'cabd');
+  game.openLink('#n-caea'); // Another set of hats catches it after the landing.
+  choose();
+  assert(isOpen(state.spots[1]));
+  assert(!state.spots.some(s => s.winged));
+  assert.doesNotMatch(played.wordsOnScreen(), /Wings/);
+});
+
+test('a close shave gets a cue, a hit and a high hop do not, and calm mode omits the trail', () => {
+  for (const calm of [true, false]) {
+    const { game, state } = stage(...SHORT, { hash: '#n-ca', calm });
+    for (const [press, expected] of [[50, true], [40, false], [60, false]]) {
+      game.launch();
+      while (state.floor < 0) game.tick();
+      for (let i = 0; i < 70 && state.mode === 'run'; i++) {
+        if (i === press) game.press();
+        if (i === press + 7) game.release();
+        game.tick();
+        assert.strictEqual(state.trail.length, 0);
+      }
+      assert.strictEqual(state.escapeFrame > 0, expected);
+      assert.strictEqual(state.mode, press === 60 ? 'dead' : 'run');
+      game.draw();
+    }
+    game.openLink('#n-bdca');
+    game.launch();
+    while (state.floor < 0 || state.egg.frames < 55) game.tick();
+    assert.strictEqual(state.trail.length > 0, !calm);
+  }
+});
+
 test('no code names a pair of traps, and none outside its own entry names one at all', () => {
   const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\/\/.*/g, ''),
     named = text => rules.TRAPS.filter(id => new RegExp(`\\b${id}\\b`).test(text));

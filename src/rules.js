@@ -368,8 +368,8 @@
   };
 
   // Watches an egg on one floor. Call the answer after every step: it says whether a trap missed the egg by a hair just
-  // now. For the face it makes, and for nothing else.
-  function missWatcher(traps) {
+  // now. A nearby slam can scare it even before a hit. Only mark a narrow escape as it pulls clear.
+  function missWatcher(traps, onEscape) {
     const NOT_YET = -1, // it has to be clear of a trap first, and is not when it gets off a train
       before = traps.map(() => NOT_YET);
     return egg => {
@@ -380,6 +380,7 @@
           isMiss = last !== NOT_YET && last < NEAR_MISS && now > last;
         const isWatched = now < Infinity && (now >= NEAR_MISS || (last !== NOT_YET && !isMiss));
         before[index] = isWatched ? now : NOT_YET;
+        if (isMiss && now < Infinity) onEscape?.(egg);
         isMissed ||= isMiss || landsBeside(egg, trap);
       });
       return isMissed;

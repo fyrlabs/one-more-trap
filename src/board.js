@@ -2,10 +2,10 @@
 // Draws the board: the kitchen's shelves, the traps and the eggs in motion.
 (function (Trap) {
   const { FLOORS, SHELF, START, CEILING, TRAPS, ruleOf, slotAt, trapAt, solidAt, isGone, onFloor } = Trap.rules;
-  const { EGGS, FALL_FRAMES, HOME_JUMP } = Trap.config;
+  const { EGGS, FALL_FRAMES, TRAIL_FRAMES, HOME_JUMP } = Trap.config;
   const { BOARD_LEFT, FLOOR_HEIGHT } = Trap.layout;
   const { TAU, clamp, lerp, easeOut, swing } = Trap.math;
-  const { CREAM, YOLK, DARK } = Trap.colors;
+  const { CREAM, YOLK, DARK, INK, WHITE } = Trap.colors;
 
   const GAP = 44; // the hole at the end of a shelf
 
@@ -69,6 +69,7 @@
         isHome = ['won', 'pick', 'build', 'placed', 'back'].includes(state.mode);
       state.splats.forEach(theme.broken);
       theme.receiver(view.receiverX, view.shelfY(FLOORS - 1), mood, isHome ? drawCaught : undefined);
+      if (state.mode === 'run' && !state.fallLeft && state.trail.length > 1 && !game.isCalm()) drawTrail();
       state.kitchen.forEach(drawTrap);
       if (state.mode === 'build') state.spots.forEach(drawSpot);
       if (state.darkFloor >= 0 && !['pick', 'build', 'placed'].includes(state.mode)) drawDark();
@@ -123,6 +124,8 @@
       brush.at(x, y, () => {
         ctx.scale(scale, scale);
         drawTrapAt(trap.kind, {
+          // Frames to touchdown, including zero on the active floor.
+          incoming: state.mode === 'run' && trap.floor === state.floor + (state.fallLeft ? 1 : 0) ? state.fallLeft : null,
           now: state.time + trap.slot, // so that two of a kind don't move together
           sinceFired: state.time - (state.firedAt[game.placeOf(trap)] ?? -9),
           hasFired: game.placeOf(trap) in state.firedAt,
@@ -144,6 +147,9 @@
     function drawTrapAt(kind, pose) {
       game.theme().traps[TRAPS[kind]]({
         now: 0,
+        calm: game.isCalm(),
+        incoming: null,
+        waits: ruleOf[kind].waits,
         facing: 1,
         sinceFired: 9,
         hasFired: false,
@@ -179,6 +185,22 @@
       ctx.setLineDash([5, 4]);
       line(aimed ? YOLK : CREAM, aimed ? 3 : 2);
       ctx.setLineDash([]);
+      if (spot.winged) {
+        // Keep the plus and the same touch target. Wings distinguish a free crossing even without color.
+        for (const side of [-1, 1])
+          brush.at(x, y - 24, () => {
+            ctx.scale(side, 1);
+            ctx.beginPath();
+            ctx.moveTo(6, -3);
+            ctx.lineTo(18, -9);
+            ctx.quadraticCurveTo(19, -3, 14, -2);
+            ctx.quadraticCurveTo(15, 3, 7, 5);
+            ctx.closePath();
+            line(INK, 3);
+            fill(WHITE);
+          });
+        dot(x, y - 24, 10, INK);
+      }
       box(x - 7, y - 25.5, 14, 3, 1.5, CREAM);
       box(x - 1.5, y - 31, 3, 14, 1.5, CREAM);
     }
@@ -238,6 +260,45 @@
         );
     }
 
+    // Trace the flight that actually happened. Draw behind the traps and under any darkness.
+    function drawTrail() {
+      const { trail, floor, egg } = state,
+        shelf = view.shelfY(floor),
+        colors = game.theme().party,
+        fade = egg.vy < 0 ? Math.min(1, egg.height / 12) : 1;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 1; i < trail.length; i++) {
+        const a = trail[i - 1],
+          b = trail[i],
+          strength = 1 - (trail.length - i) / TRAIL_FRAMES;
+        ctx.globalAlpha = fade * strength;
+        ctx.beginPath();
+        ctx.moveTo(view.alongX(floor, a.distance), shelf - a.height - 10);
+        ctx.lineTo(view.alongX(floor, b.distance), shelf - b.height - 10);
+        line(colors[Math.floor((egg.frames - trail.length + i) / 4) % colors.length], 1 + strength * 4);
+      }
+      ctx.restore();
+    }
+
+    // A pair of sweat drops hangs just behind the runner. Keep it clear of the next hazard.
+    function drawEscape(x, y, age) {
+      const flick = game.isCalm() ? 0 : easeOut(age / 12);
+      brush.at(x, y, () => {
+        ctx.scale(-view.facing(state.floor), 1);
+        ctx.globalAlpha = clamp((24 - age) / 7, 0, 1);
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(13, side * 2);
+          ctx.quadraticCurveTo(23 + flick * 6, side * 2, 21 + flick * 5, side * 7);
+          ctx.quadraticCurveTo(19 + flick * 5, side * 11, 13, side * 2);
+          line(INK, 2.5);
+          fill('#89edff');
+          dot(20 + flick * 5, side * 5, 1.2, WHITE);
+        }
+      });
+    }
+
     function drawRunningEgg() {
       const { egg, floor } = state,
         before = state.eggBefore || egg,
@@ -248,7 +309,11 @@
       ctx.globalAlpha = 0.22;
       oval(view.alongX(floor, distance), shelf + 0.5, 9 - height * 0.06, 2, '#04302d');
       ctx.globalAlpha = 1;
-      drawRunner(egg, view.alongX(floor, distance), shelf - height, tug, {
+      const x = view.alongX(floor, distance),
+        y = shelf - height,
+        age = egg.frames - state.escapeFrame;
+      if (!isHitting() && age < 24) drawEscape(x, y - 13, age);
+      drawRunner(egg, x, y, tug, {
         facing: view.facing(floor),
         walk: state.steps,
         squash: state.squash,

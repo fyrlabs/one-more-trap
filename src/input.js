@@ -129,6 +129,8 @@
       if (!open.length) return false;
       if (direction) {
         state.aim = open[move(open.indexOf(state.aim), direction, open.length)];
+        const { floor, slot, winged } = state.spots[state.aim];
+        env.say(`Floor ${floor + 1}, spot ${slot + 1}.${winged ? ' No hop needed.' : ''}`);
         return true;
       }
       return isConfirm(key) && did(game.place, state.spots[state.aim]);

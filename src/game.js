@@ -73,6 +73,8 @@
     lightSince: Infinity, // and when it was light again
     tuggedAt: -9, // when the player last tried to hop out of honey
     scaredAt: -9, // when something last scared the egg
+    escapeFrame: -99, // on this floor, when it just scraped past a trap
+    trail: [], // recent positions on a flight caused by a trap
     posture: Trap.math.UPRIGHT, // see postureOf
     launchSince: -99, // moments the characters react to
     brokenSince: -99,

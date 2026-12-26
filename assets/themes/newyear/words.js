@@ -26,13 +26,13 @@
     traps: {
       forks: { name: 'Party hats', does: 'Pop any balloon they touch', tip: 'Hop over them' },
       burner: { name: 'Sparklers', does: 'Too hot to step on, and wide', tip: 'Take a long hop' },
-      dance: { name: 'Dance floor', does: 'Bounces the balloon across', tip: 'Bounces you' },
+      dance: { name: 'Dance floor', does: 'Bounces you on contact', tip: 'Bounces you' },
       cleaver: { name: 'Falling star', does: 'Falls fast, and is reeled back up', tip: 'Hop over it' },
-      toaster: { name: 'Party popper', does: 'Shoots the balloon up high', tip: 'Shoots you up' },
+      toaster: { name: 'Party popper', does: 'Step on it to fly high', tip: 'Shoots you up' },
       pin: { name: 'Disco ball', does: 'Rolls toward the balloon', tip: 'Rolls at you' },
       syrup: { name: 'Frosting', does: 'Slow and sticky, no hopping', tip: 'No hopping' },
-      helium: { name: 'Helium', does: 'Floats the balloon to the ceiling', tip: 'Floats you up' },
-      rocket: { name: 'Rocket', does: 'Shoots low at the balloon, and fast', tip: 'Hop over it early' },
+      helium: { name: 'Helium', does: 'Floats you to the ceiling', tip: 'Floats you up' },
+      rocket: { name: 'Rocket', does: 'Fuse burns, then it flies low', tip: 'Hop over it early' },
       mouse: { name: 'Hedgehog', does: 'Runs ahead of the balloon', tip: 'Runs ahead of you' },
       blower: { name: 'Party blower', does: 'Rolls out and pushes it back', tip: 'Hop over all of it' },
       lights: { name: 'Spotlight', does: 'The floor goes dark but for you', tip: 'Lights out' }

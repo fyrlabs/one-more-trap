@@ -25,6 +25,12 @@ A one-thumb browser game. Plain JavaScript on a canvas, with no build step and n
 
 Open `index.html`, or serve the folder with any static server. It works from a subfolder too.
 
+## Try two combinations
+
+Open `index.html#n-bdcafqhs` and press Play. Leave the first floor alone. The party popper carries the balloon over the hats. On the second floor, hold as you land, before the dance floor bounces you into the rocket. Try `index.html#k-bdca` for the toaster and forks.
+
+A winged plus marks a spot where the runner can pass the dangers on that floor without a hop. The game tries the whole floor with no input when you pick a trap. A trail follows a toss, and two blue drops mean a close shave.
+
 ## How it fits together
 
 ```
@@ -94,6 +100,10 @@ npm test
 The same tests run on GitHub for every pull request.
 
 `test/fair.js` builds kitchens the way players do and sends a steady but human player through every floor. It fails if any floor is close to impossible.
+
+`node test/wings.js` builds eight-trap routes with seeds 1 to 40 in each look. It checks the wings, links and fair spots, then counts floors and whole routes that need no hop. With random choices, 9 of 160 New Year floors needed no hop. Favoring saves raised that to 52. Both still required input on every route in this sample.
+
+For a longer check, run `node test/fair.js 90 2027`. These are simulated players. On `#n-aqcs`, the last safe start for a half-second hold is 10 frames after landing, down from 26 with the rocket alone (`#n-cs`). The timing test is in `test/feedback.js`.
 
 `npm run pictures` redraws the icon, the link preview and the pictures above from the game itself. `node tools/readme.js newyear` redraws the pictures of one look.
 

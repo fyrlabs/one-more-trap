@@ -26,7 +26,9 @@
     function drawPlacing(y) {
       title(game.wordsFor(state.offered[state.chosen]).name, MIDDLE, y + 14, 24);
       thinText(`${game.tapOrClick()} a spot. Once placed, it stays`, MIDDLE, y + 41, 15);
-      button('Pick another trap', 95, y + 62, 200, 46, game.showOffer);
+      const hint = game.wingHint();
+      if (hint) thinText(hint, MIDDLE, y + 64, 15);
+      button('Pick another trap', 95, y + (hint ? 84 : 62), 200, 46, game.showOffer);
     }
 
     // Before the first egg: what kind of kitchen this is, and how to start.

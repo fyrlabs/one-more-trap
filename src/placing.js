@@ -1,7 +1,8 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
 // Adding a trap: up to three are offered, the player picks one, then a spot for it. Once placed, it stays.
 (function (Trap) {
-  const { FLOORS, SLOTS } = Trap.rules;
+  const { FLOORS, SLOTS, newEgg, step, onFloor, ruleOf } = Trap.rules;
+  const { LOOKS } = Trap.looks;
   const { kitchens } = Trap;
 
   const PLACES = FLOORS * SLOTS;
@@ -9,6 +10,20 @@
   const WHILE_RUNNING = 2,
     WHILE_WAITING = 6;
   const LONG_AGO = 9; // seconds
+
+  // A winged spot lets the runner pass a danger without a hop. Try only the open spots, once on selection.
+  // Run the whole floor, since another trap can undo a save. Never change the offer or consume a random number.
+  const NO_PRESS = { pressed: false, held: false };
+  function crossesAlone(kitchen, trap, body) {
+    const traps = onFloor([...kitchen, trap], trap.floor);
+    if (!traps.some(({ kind }) => ruleOf[kind].solid)) return false;
+    const egg = newEgg(body);
+    while (egg.frames < 900) {
+      const result = step(egg, traps, NO_PRESS);
+      if (result !== 'run') return result === 'exit';
+    }
+    return false;
+  }
 
   Trap.parts.placing = game => {
     const { env, state, setMode } = game;
@@ -65,11 +80,19 @@
     function choose(i) {
       const kind = state.offered[i];
       if (kind === undefined || i === state.chosen) return;
-      Object.assign(state, { chosen: i, spots: state.spotsFor[i], aim: -1 });
+      const body = LOOKS[game.lookName()].body,
+        spots = state.spotsFor[i].map(spot =>
+          spot.state === 'open' && crossesAlone(state.kitchen, { ...spot, kind }, body)
+            ? { ...spot, winged: true }
+            : spot
+        );
+      Object.assign(state, { chosen: i, spots, aim: -1 });
       game.sounds.pick();
       setMode('build');
-      env.say(game.wordsFor(kind).name + '. Pick a spot.');
+      env.say(game.wordsFor(kind).name + '. Pick a spot. ' + wingHint());
     }
+
+    const wingHint = () => (state.spots.some(spot => spot.winged) ? 'Wings mean no hop needed on that floor' : '');
 
     function place(spot) {
       if (spot?.state !== 'open') return;
@@ -83,6 +106,6 @@
       setMode('placed');
     }
 
-    Object.assign(game, { lookAhead, isOfferReady, goOn, offerTraps, showOffer, choose, place });
+    Object.assign(game, { lookAhead, isOfferReady, goOn, offerTraps, showOffer, choose, wingHint, place });
   };
 })((globalThis.OneMoreTrap ??= { parts: {}, themes: {} }));

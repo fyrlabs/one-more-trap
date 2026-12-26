@@ -4,6 +4,7 @@
 // and src/rules.js for the rule. What a player sees has to be what the balloon hits, so keep to those sizes.
 (function (Trap) {
   const { TAU, clamp, easeOut, swing, wobble, closeness } = Trap.math;
+  const { FALL_FRAMES } = Trap.config;
   const { INK, CREAM, STEEL_DARK, YOLK, RED, WHITE } = Trap.colors;
 
   const PINK = '#ff8fb1',
@@ -92,16 +93,16 @@
 
     // It hurts nobody: its tiles spring up and every balloon that lands on it dances across.
     // The tile under the balloon lights up and sinks in, and notes fly off.
-    function danceFloor({ now, gap, sinceFired, facing }) {
+    function danceFloor({ now, gap, height, sinceFired, facing, calm }) {
       const TILES = [PINK, YOLK, BLUE, MINT, VIOLET, PINK],
         near = closeness(gap, 60),
         time = now,
-        beat = Math.floor(time * (near ? 6 : 2)),
+        beat = calm ? 0 : Math.floor(time * (near ? 6 : 2)),
         x = gap * facing;
-      for (let i = 0; sinceFired < 0.8 && i < 3; i++) {
+      for (let i = 0; !calm && sinceFired < 0.8 && i < 2; i++) {
         const age = clamp(sinceFired / 0.8 - i * 0.08, 0, 1);
         ctx.globalAlpha = 1 - age;
-        at((i - 1) * 15 + Math.sin(age * 7 + i) * 3, -14 - age * 34, () => {
+        at((i - 0.5) * 20 + Math.sin(age * 7 + i) * 3, -14 - age * 34, () => {
           oval(0, 0, 3, 2.3, CREAM);
           box(1.6, -9.6, 1.5, 10, 0.6, CREAM);
           box(1.6, -9.6, 5.4, 2.6, 0.8, CREAM);
@@ -111,10 +112,14 @@
       box(-25, -5, 50, 6, 2, INK);
       TILES.forEach((color, i) => {
         const left = -23.4 + i * 7.9,
-          isUnder = Math.abs(x - left - 3.6) < 6 && sinceFired < 0.2,
-          isLit = isUnder || (i + beat) % 2 === 0;
-        box(left, -6.6 + (isUnder ? 2 : 0), 7.2, 5.4, 1.2, color);
-        if (isLit) box(left, -6.6 + (isUnder ? 2 : 0), 7.2, 5.4, 1.2, 'rgba(255,255,255,.55)');
+          under = Math.abs(x - left - 3.6) < 7 && height < 5 && sinceFired < 0.12,
+          // A bounce travels out from the tile at the balloon's feet.
+          wave = sinceFired - Math.abs(x - left - 3.6) / 260,
+          lift = !calm && wave > 0 ? swing(wave, 0.18) * 3 : 0,
+          top = -6.6 + (under ? 2 : -lift);
+        box(left, top, 7.2, 5.4, 1.2, color);
+        if (under || lift || (i + beat) % 2 === 0)
+          box(left, top, 7.2, 5.4, 1.2, under ? WHITE : 'rgba(255,255,255,.55)');
       });
     }
 
@@ -152,12 +157,13 @@
     }
 
     // Lies on its tip with its open end up. It goes off when a balloon steps on it.
-    function partyPopper({ now, sinceFired }) {
+    function partyPopper({ now, sinceFired, calm, facing }) {
       const blast = clamp(sinceFired / 0.6, 0, 1),
         kick = swing(sinceFired, 0.25);
-      if (blast < 1)
-        for (let i = 0; i < 14; i++) {
-          const angle = -Math.PI / 2 + (i - 5.5) * 0.14,
+      ctx.scale(facing, 1);
+      if (!calm && blast < 1)
+        for (let i = 0; i < 8; i++) {
+          const angle = -Math.PI / 2 + (i - 2.5) * 0.2,
             reach = easeOut(blast) * (30 + (i % 4) * 9);
           ctx.globalAlpha = Math.min(1, (1 - blast) * 2.4);
           at(3 + Math.cos(angle) * reach, -10 + Math.sin(angle) * reach + blast * blast * 12, () => {
@@ -324,9 +330,9 @@
 
     // Ready on two small wheels, with its nose toward the balloon. It takes off soon after the balloon lands on this floor,
     // and shoots along just above the shelf.
-    function rocket({ now, frames, facing, sinceHit }) {
-      const flies = clamp((frames - 6) / 8, 0, 1),
-        sizzle = frames > 0 && flies < 1;
+    function rocket({ now, frames, facing, sinceHit, waits, incoming, calm }) {
+      const flies = clamp(1 - (waits - frames) / 8, 0, 1),
+        sizzle = (incoming !== null || frames > 0) && frames <= waits;
       ctx.scale(-facing, 1); // now it flies to the right
       ctx.globalAlpha = 1 - flies;
       for (const x of [-8, 6]) {
@@ -334,9 +340,25 @@
         dot(x, -2.4, 1.5, CREAM);
       }
       ctx.globalAlpha = 1;
-      at(sizzle ? Math.sin(now * 70) * 0.8 : 0, -12, () => {
+      at(sizzle && !calm ? Math.sin(now * 70) * 0.8 : 0, -12, () => {
         ctx.rotate(wobble(sinceHit) * 0.2);
-        if (frames > 0)
+        // Light the fuse as the balloon drops in. It burns down to the motor on the last waiting frame.
+        if (sizzle) {
+          const left = (waits - frames + (incoming ?? 0)) / (waits + FALL_FRAMES),
+            x = -14 - 12 * left,
+            y = -18 * left;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-14, 0);
+          ctx.quadraticCurveTo(x, 0, x, y);
+          line(INK, 4);
+          line(CREAM, 1.8);
+          starShape(x, y, 8, 0.48);
+          line(INK, 2.5);
+          fill(YOLK);
+          dot(x, y, 3, WHITE);
+        }
+        if (frames > waits && !calm)
           for (let i = 0; i < 10; i++) {
             const age = (frames * 0.09 + i / 10) % 1;
             ctx.globalAlpha = 1 - age;

@@ -2,7 +2,7 @@
 // One run: an egg sets off, and what happens in each sixtieth of a second until it breaks or gets home.
 (function (Trap) {
   const { TICK, FLOORS, newEgg, step, missWatcher, slotAt, trapAt, onFloor, EARLY_PRESS } = Trap.rules;
-  const { EGGS, FALL_FRAMES, HIT_FRAMES, HOME_JUMP } = Trap.config;
+  const { EGGS, FALL_FRAMES, HIT_FRAMES, TRAIL_FRAMES, HOME_JUMP } = Trap.config;
   const { LOOKS } = Trap.looks;
   const { BOARD_LEFT } = Trap.layout;
   const { lerp, UPRIGHT, postureOf } = Trap.math;
@@ -105,7 +105,11 @@
       state.floor++;
       Object.assign(state.egg, newRunner());
       state.clocks.push(0);
-      isMissed = missWatcher(onFloor(state.kitchen, state.floor));
+      state.escapeFrame = -99;
+      state.trail.length = 0;
+      isMissed = missWatcher(onFloor(state.kitchen, state.floor), egg => {
+        state.escapeFrame = egg.frames;
+      });
       state.squash = SQUASH.drop;
       state.posture = UPRIGHT;
       game.sounds.thud();
@@ -121,9 +125,17 @@
       const result = step(egg, traps, { pressed, held: state.holding }, events);
       if (egg.grounded && egg.ride < 0) state.steps++;
       state.posture = postureOf(egg, state.posture);
-      if (isMissed(egg)) state.scaredAt = state.time;
+      if (result === 'run' && isMissed(egg)) state.scaredAt = state.time;
       for (const event of events) show(event, traps[event.index]);
-      if (!egg.grounded && egg.vy > state.eggBefore.vy) state.squash = SQUASH.launch; // something threw it up
+      const launched = !egg.grounded && egg.vy > state.eggBefore.vy;
+      if (launched) state.squash = SQUASH.launch;
+      // A player can shorten a hop, but not a toss. Follow only the latter, including a bounce on landing.
+      const trail = state.trail;
+      if (egg.grounded || game.isCalm() || result !== 'run') trail.length = 0;
+      else if (trail.length || (launched && !egg.canShorten)) {
+        trail.push({ distance: egg.distance, height: egg.height });
+        if (trail.length > TRAIL_FRAMES) trail.shift();
+      }
       state.worry = lerp(state.worry, traps.some(isAhead) ? 1 : 0, 0.25);
       if (result.brokenBy !== undefined) breakEgg(traps[result.brokenBy]);
       else if (result === 'exit') leaveFloor();
