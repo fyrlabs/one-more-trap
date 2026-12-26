@@ -152,7 +152,7 @@
     }
 
     function drawTrapPicture(kind, x, y) {
-      const hangs = ruleOf[kind].solid && solidAt(kind, 0, 0).bottom > 40,
+      const hangs = ruleOf[kind].overhead || (ruleOf[kind].solid && solidAt(kind, 0, 0).bottom > 40),
         isTall = ruleOf[kind].says === 'dark';
       ctx.save();
       roundRect(x, y, 48, 48, 7);

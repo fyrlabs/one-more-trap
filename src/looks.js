@@ -1,5 +1,5 @@
 // Copyright 2026 Sathvik Cheela. SPDX-License-Identifier: Apache-2.0
-// The looks of the game, and how each plays: what its runner is made of, and its twelve traps in the order players meet
+// The looks of the game, and how each plays: what its runner is made of, and its traps in the order players meet
 // them. A trap does what the thing it looks like would do, so the looks do not play the same.
 (function (Trap) {
   const { KIND } = Trap.rules;
@@ -21,7 +21,12 @@
     newyear: {
       letter: 'n',
       body: 'balloon',
-      kinds: kinds('forks burner dance cleaver toaster pin syrup helium rocket mouse blower lights')
+      // All link IDs stay valid. Seeded starts and daily offers use the original twelve.
+      original: kinds('forks burner dance cleaver toaster pin syrup helium rocket mouse blower lights'),
+      get kinds() {
+        return [...this.original, KIND.downdraft];
+      },
+      choices: kinds('forks burner dance cleaver toaster downdraft syrup helium rocket mouse blower lights')
     }
   };
   const FIRST_LETTER = 'h'; // links from before looks had traps of their own. They open in the kitchen

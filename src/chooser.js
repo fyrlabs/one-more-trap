@@ -24,6 +24,7 @@
     syrup: { hopAt: -4, hold: 4 },
     storm: { from: -96, hopAt: -52, hold: 6 },
     train: { from: -54, shift: -22, hopAt: -38, hold: 9 },
+    downdraft: { hopAt: -45, hold: 30 },
     helium: { shift: -20 },
     blower: { from: -92, shift: 12, throws: 2, hopAt: -52, hold: 9 }
   };

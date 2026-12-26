@@ -102,31 +102,93 @@ test('a dance floor brings the last safe long press forward by 16 frames', () =>
   }
 });
 
-test('wings reflect the entire floor and leave the offer, touch targets and link alone', () => {
+test('a gust depends on incoming speed, leaves low passes alone and can undo a free landing', () => {
+  function eventsIn(code) {
+    const traps = kitchens.decode(code, 'newyear'),
+      egg = rules.newEgg('balloon'),
+      log = [];
+    for (let i = 0; i < 110; i++) {
+      const events = [],
+        result = rules.step(egg, traps, { pressed: false, held: false }, events);
+      for (const { type } of events) log.push([type, egg.frames, Math.round(egg.vy)]);
+      if (result !== 'run') break;
+    }
+    return log;
+  }
+  assert.deepStrictEqual(eventsIn('bu'), []);
+  assert.deepStrictEqual(eventsIn('aqbu'), eventsIn('aq'));
+  assert.deepStrictEqual(eventsIn('arbu'), [['float', 16, 260], ['gust', 32, -146], ['thud', 50, 0]]);
+  assert.deepStrictEqual(eventsIn('adbu'), [['toast', 16, 450], ['gust', 32, -218], ['thud', 44, 0]]);
+  assert.strictEqual(eventsIn('ar').at(-1)[1], 68);
+  const before = kitchens.decode('arca', 'newyear'),
+    after = kitchens.decode('arbuca', 'newyear');
+  assert.strictEqual(fairness.of('newyear').spot(before, rules.KIND.downdraft, 0, 1), 'open');
+  assert(getsThrough(before, 'balloon'));
+  assert(!getsThrough(after, 'balloon'));
+});
+
+test('high hops need later timing around the fan, with a fair window remaining', () => {
+  const pair = kitchens.decode('buca', 'newyear');
+  assert(fairness.of('newyear').fair(pair));
+  for (let frame = 0; frame < 80; frame++) {
+    const input = { hopAt: rules.START + frame * rules.RUN_A_FRAME, hold: 30 };
+    assert.strictEqual(getsThrough([pair[1]], 'balloon', input), frame >= 26 && frame <= 51);
+    assert.strictEqual(getsThrough(pair, 'balloon', input), frame >= 41 && frame <= 51);
+  }
+});
+
+test('free and friend offers use the new roster, daily offers and old links keep the original', () => {
+  const { game, state } = stage(...PHONE, { hash: '#n-bdcafrhaql' }),
+    { downdraft, pin } = rules.KIND;
+  assert.strictEqual(kitchens.encode(kitchens.decode('ce', 'newyear')), 'ce');
+  assert.strictEqual(kitchens.decode('bu', 'christmas'), null);
+  assert.strictEqual(kitchens.decode('bu', 'kitchen'), null);
+  for (const kind of ['friend', 'daily', 'free']) {
+    Object.assign(state, { kind, day: 9 });
+    game.lookAhead();
+    game.offerTraps();
+    assert.strictEqual(state.offered[0], kind === 'daily' ? pin : downdraft);
+    assert(!state.offered.includes(kind === 'daily' ? downdraft : pin));
+    assert(state.spotsFor.every(list => list.some(isOpen)));
+    assert.strictEqual(state.aim, -1);
+  }
+});
+
+test('running with reduced motion keeps the same seeded choices after a win', () => {
+  const play = calm => {
+    const played = stage(...PHONE, { calm, hash: '#n-bdcafrhaql' }),
+      { game, state } = played;
+    game.random = kitchens.seeded(857);
+    game.launch();
+    playUntil(played, 'pick');
+    const first = state.offered;
+    game.choose(0);
+    game.place(state.spots.find(isOpen));
+    playUntil(played, 'back');
+    game.goOn();
+    playUntil(played, 'pick');
+    return [first, state.offered, game.random()];
+  };
+  assert.deepStrictEqual(play(true), play(false));
+});
+
+test('placement shows and announces only fair spots, even when a launch could clear a hazard', () => {
   const said = [],
     played = stage(...SHORT, { hash: '#n-ca', say: words => said.push(words) }),
     { game, state } = played,
     kind = rules.KIND.toaster;
-  function choose() {
-    state.offered = [kind];
-    state.spotsFor = [fairness.of('newyear').spots(state.kitchen, kind)];
-    game.showOffer();
-    game.choose(0);
-    assert.deepStrictEqual(state.spots.map(({ winged, ...spot }) => spot), state.spotsFor[0]);
-  }
-  choose();
-  assert.deepStrictEqual(state.spots.filter(s => s.winged).map(s => s.slot), [1]);
-  assert.match(played.wordsOnScreen(), /Wings/);
+  state.offered = [kind];
+  state.spotsFor = [fairness.of('newyear').spots(state.kitchen, kind)];
+  game.showOffer();
+  game.choose(0);
+  assert.strictEqual(state.spots, state.spotsFor[0]);
+  assert.strictEqual(said.at(-1), 'Party popper. Pick a spot.');
+  assert.doesNotMatch(played.wordsOnScreen(), /wings|no hop/i);
   game.pressKey('ArrowRight');
   game.pressKey('ArrowRight');
-  assert.match(said.at(-1), /No hop needed/);
+  assert.strictEqual(said.at(-1), 'Floor 1, spot 2.');
   game.pressKey('Enter');
   assert.strictEqual(kitchens.encode(state.kitchen), 'cabd');
-  game.openLink('#n-caea'); // Another set of hats catches it after the landing.
-  choose();
-  assert(isOpen(state.spots[1]));
-  assert(!state.spots.some(s => s.winged));
-  assert.doesNotMatch(played.wordsOnScreen(), /Wings/);
 });
 
 test('a close shave gets a cue, a hit and a high hop do not, and calm mode omits the trail', () => {
@@ -290,7 +352,8 @@ test('an offered trap has a fair spot, in every look and for the whole game', ()
         const { offered, spotsFor } = kitchens.offer(kitchen, random, look)(),
           choices = spotsFor.map(spots => spots.filter(isOpen));
         if (!offered.length) {
-          for (const kind of LOOKS[look].kinds) assert(!fairness.of(look).spots(kitchen, kind).some(isOpen));
+          const { kinds, choices = kinds } = LOOKS[look];
+          for (const kind of choices) assert(!fairness.of(look).spots(kitchen, kind).some(isOpen));
           break;
         }
         assert.strictEqual(new Set(offered).size, offered.length);

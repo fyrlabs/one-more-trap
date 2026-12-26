@@ -20,7 +20,9 @@
   const SQUASH = { drop: -0.32, thud: -0.28, launch: 0.26, strain: 0.2, hit: -0.25, stiffness: 420, damping: 22 };
 
   Trap.parts.run = game => {
-    const { env, random, view, state, setMode, modeAge } = game;
+    const { env, view, state, setMode, modeAge } = game;
+    // Debris, puffs and confetti must never draw from the next offer.
+    const random = Trap.kitchens.seeded(27);
 
     let isMissed; // on the floor it is on, see missWatcher
 

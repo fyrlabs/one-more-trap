@@ -507,7 +507,7 @@ test('every theme has a drawing and words for every trap, and what they say fits
       { linesOf } = game.brush,
       { kinds } = LOOKS[game.lookName()],
       ids = kinds.map(kind => rules.TRAPS[kind]).sort();
-    assert.strictEqual(kinds.length, 12);
+    assert.strictEqual((LOOKS[game.lookName()].choices || kinds).length, 12);
     for (const list of [traps, words.traps, words.emoji]) assert.deepStrictEqual(Object.keys(list).sort(), ids);
     for (const { name, does, tip } of Object.values(words.traps)) {
       assert(name && does && tip);

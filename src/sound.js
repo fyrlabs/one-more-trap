@@ -36,12 +36,13 @@
     }
 
     // Fading noise around one pitch.
+    const noise = Trap.kitchens.seeded(73);
     function hiss(seconds, pitch, loudness = 0.2, delay = 0) {
       if (isSilent()) return;
       const length = Math.floor(audio.sampleRate * seconds),
         buffer = audio.createBuffer(1, length, audio.sampleRate),
         samples = buffer.getChannelData(0);
-      for (let i = 0; i < length; i++) samples[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      for (let i = 0; i < length; i++) samples[i] = (noise() * 2 - 1) * (1 - i / length);
       const source = audio.createBufferSource(),
         filter = audio.createBiquadFilter(),
         gain = audio.createGain();
@@ -91,6 +92,7 @@
         hiss(0.08, 5200, 0.12);
         tone(1700, 1100, 0.09, 'triangle', 0.04, 0.02);
       },
+      gust: () => hiss(0.22, 1300, 0.24),
       storm: () => hiss(0.5, 900, 0.16),
       board() {
         tone(620, 620, 0.09, 'triangle', 0.1);

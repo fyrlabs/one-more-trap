@@ -21,6 +21,7 @@
       rocket: '🚀',
       mouse: '🦔',
       blower: '📣',
+      downdraft: '🌬️',
       lights: '💡'
     },
     traps: {
@@ -35,6 +36,7 @@
       rocket: { name: 'Rocket', does: 'Fuse burns, then it flies low', tip: 'Hop over it early' },
       mouse: { name: 'Hedgehog', does: 'Runs ahead of the balloon', tip: 'Runs ahead of you' },
       blower: { name: 'Party blower', does: 'Rolls out and pushes it back', tip: 'Hop over all of it' },
+      downdraft: { name: 'Party fan', does: 'Blows high flyers down', tip: 'A gust from above' },
       lights: { name: 'Spotlight', does: 'The floor goes dark but for you', tip: 'Lights out' }
     }
   };

@@ -53,9 +53,8 @@
 
   // The order in which to try the kinds for the next offer. New kinds arrive one at a time and come first. The usual ones
   // are there up to three times, and no soft one comes right after another. `rest` is for when none of those fits.
-  function candidates(kitchen, random, look) {
-    const { kinds } = LOOKS[look],
-      met = kinds.slice(0, kitchen.length + 1),
+  function candidates(kitchen, random, kinds) {
+    const met = kinds.slice(0, kitchen.length + 1),
       newest = met.at(-1),
       last = kitchen.at(-1),
       noSoft = last && SOFT.has(last.kind),
@@ -79,8 +78,9 @@
   // that nothing fits any more. At most one of them is soft.
   // Working this out takes a while, so it goes in steps: call the answer until it gives {offered, spotsFor}. `late()` says
   // when to stop for now.
-  function offer(kitchen, random, look = 'kitchen') {
-    const { usual, rest } = candidates(kitchen, random, look),
+  function offer(kitchen, random, look = 'kitchen', daily = false) {
+    const { kinds, choices = kinds, original = kinds } = LOOKS[look],
+      { usual, rest } = candidates(kitchen, random, daily ? original : choices),
       { spot } = fairness.of(look),
       offered = [],
       spotsFor = [];
@@ -118,7 +118,7 @@
   // Changing how this uses `random` would change every daily kitchen.
   function readyMade(size, random, { slack = 8, look = 'kitchen' } = {}) {
     const kitchen = [],
-      { kinds } = LOOKS[look],
+      { kinds, original = kinds } = LOOKS[look],
       { spot, passable } = fairness.of(look);
     const suits = kind => {
       const soft = SOFT.has(kind);
@@ -130,7 +130,7 @@
     for (let tries = 0; kitchen.length < size && tries < size * 30; tries++) {
       const floor = (kitchen.length + (tries > size * 8 ? Math.floor(random() * FLOORS) : 0)) % FLOORS,
         slot = Math.floor(random() * SLOTS),
-        kind = kinds[Math.floor(random() * Math.min(kinds.length, size + 2))],
+        kind = original[Math.floor(random() * Math.min(original.length, size + 2))],
         trap = { floor, slot, kind };
       if (!suits(kind) || spot(kitchen, kind, floor, slot) !== 'open') continue;
       if (passable(onFloor([...kitchen, trap], floor), slack)) kitchen.push(trap);

@@ -41,7 +41,7 @@ test('a trap keeps its letter in links for good', () => {
   // Add new ones at the end, here and in src/rules.js. Never move one.
   const inOrder =
     'forks burner cleaver toaster pin butter syrup pepper grater mouse spatula lights icicle snowball storm train dance ' +
-    'helium rocket blower';
+    'helium rocket blower downdraft';
   assert.strictEqual(TRAPS.join(' '), inOrder);
 });
 

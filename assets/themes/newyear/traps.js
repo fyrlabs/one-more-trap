@@ -1,6 +1,6 @@
 // Copyright 2026 Sathvik Cheela. All rights reserved: the artwork is not under the project's Apache license.
 // You may change it to suggest something for this game. See "License" in README.md.
-// The twelve traps of the New Year party. Each does what the thing itself would do: see src/looks.js for which rule that is,
+// The traps of the New Year party. Each does what the thing itself would do: see src/looks.js for which rule that is,
 // and src/rules.js for the rule. What a player sees has to be what the balloon hits, so keep to those sizes.
 (function (Trap) {
   const { TAU, clamp, easeOut, swing, wobble, closeness } = Trap.math;
@@ -555,7 +555,49 @@
       ctx.globalAlpha = 1;
     }
 
+    // A ceiling fan in a striped housing. The ribbons kick straight down with the actual gust.
+    function partyFan({ now, gap, sinceFired, calm }) {
+      const blast = calm ? Number(sinceFired < 0.3) : swing(sinceFired, 0.42),
+        near = closeness(gap, 38),
+        turn = calm ? 0 : now * 3 + 5 * easeOut(sinceFired / 0.42);
+      at(0, -80, () => {
+        ctx.lineCap = 'round';
+        box(-5, -14, 10, 8, 2, INK);
+        box(-18, -10, 36, 21, 8, INK);
+        box(-16, -8, 32, 17, 6, VIOLET);
+        for (const side of [-1, 1]) {
+          const x = side * 12,
+            flutter = calm ? 0 : Math.sin(now * 7 + side) * 3;
+          dot(x, 0, 2, blast || near > 0.4 ? WHITE : YOLK);
+          ctx.beginPath();
+          ctx.moveTo(x, 10);
+          ctx.bezierCurveTo(x + flutter, 16, x + side * 6 * (1 - blast), 18, x + flutter, 21 + blast * 10);
+          line(INK, 4);
+          line(side < 0 ? PINK : MINT, 2);
+        }
+        dot(0, 0, 10, INK);
+        at(0, 0, () => {
+          ctx.rotate(turn);
+          for (const color of [BLUE, MINT, WHITE]) {
+            ctx.rotate(TAU / 3);
+            oval(0, -5, 2.6, 3.6, color, 0.5);
+          }
+          dot(0, 0, 2.5, YOLK);
+        });
+        if (blast) {
+          ctx.globalAlpha = blast;
+          for (const x of [-6, 0, 6]) {
+            ctx.beginPath();
+            ctx.moveTo(x, 14);
+            ctx.quadraticCurveTo(x, 22, x * 1.5, (x ? 26 : 31) + 10 * blast);
+            line(WHITE, 1.8);
+          }
+        }
+      });
+    }
+
     return {
+      downdraft: partyFan,
       forks: partyHats,
       burner: sparklers,
       dance: danceFloor,

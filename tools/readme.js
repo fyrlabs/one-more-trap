@@ -46,7 +46,8 @@ function drawTraps(name, date) {
     { brush } = game,
     theme = game.theme();
   state.time = 2.4;
-  looks.LOOKS[game.lookName()].kinds.forEach((kind, i) =>
+  const { kinds, choices = kinds } = looks.LOOKS[game.lookName()];
+  choices.forEach((kind, i) =>
     brush.at((i % COLUMNS) * CELL.width, Math.floor(i / COLUMNS) * CELL.height, () => {
       brush.box(0, 0, CELL.width, CELL.height, 0, theme.colors.frame);
       brush.box(4, 4, CELL.width - 8, CELL.floor - 4, 8, theme.colors.walls[1]);
@@ -212,7 +213,7 @@ function saveClip(name, frames) {
 for (const [look, date, id] of [
   ['kitchen', EVERYDAY, 'pin'],
   ['christmas', CHRISTMAS, 'icicle'],
-  ['newyear', NEW_YEAR, 'pin']
+  ['newyear', NEW_YEAR, 'cleaver']
 ]) {
   if (process.argv[2] && process.argv[2] !== look) continue;
   drawTraps(`traps-${look}.png`, date);

@@ -209,7 +209,19 @@
     },
     rocket: { moves: -235, waits: 14, solid: { half: 16, bottom: 5, top: 19 } },
     // Rolls out and knocks an egg off its feet, every time.
-    blower: { near: [44, 12], when: onShelf, does: egg => throwBack(egg, 153), says: 'push' }
+    blower: { near: [44, 12], when: onShelf, does: egg => throwBack(egg, 153), says: 'push' },
+    // A burst from above. A low pass stays clear. A rising runner can fight the gust, a falling one dives.
+    downdraft: {
+      overhead: true,
+      near: 19,
+      when: egg => inAir(egg) && egg.height > 26,
+      once: true,
+      does(egg) {
+        // Drag pulls velocity toward the air speed, without adding another push every tick.
+        egg.vy += (-315 - egg.vy) * 0.65;
+      },
+      says: 'gust'
+    }
   };
   // Entries all get the same form, and so do solids. The fairness check looks at them millions of times, and that makes it
   // several times faster.

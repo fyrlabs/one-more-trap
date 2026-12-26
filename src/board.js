@@ -185,22 +185,6 @@
       ctx.setLineDash([5, 4]);
       line(aimed ? YOLK : CREAM, aimed ? 3 : 2);
       ctx.setLineDash([]);
-      if (spot.winged) {
-        // Keep the plus and the same touch target. Wings distinguish a free crossing even without color.
-        for (const side of [-1, 1])
-          brush.at(x, y - 24, () => {
-            ctx.scale(side, 1);
-            ctx.beginPath();
-            ctx.moveTo(6, -3);
-            ctx.lineTo(18, -9);
-            ctx.quadraticCurveTo(19, -3, 14, -2);
-            ctx.quadraticCurveTo(15, 3, 7, 5);
-            ctx.closePath();
-            line(INK, 3);
-            fill(WHITE);
-          });
-        dot(x, y - 24, 10, INK);
-      }
       box(x - 7, y - 25.5, 14, 3, 1.5, CREAM);
       box(x - 1.5, y - 31, 3, 14, 1.5, CREAM);
     }
